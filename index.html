@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muhasebe</title>
+<style>
+:root{--bg:#0b1020;--c:#161b2e;--b:#252c48;--t:#e8ecf8;--m:#8a93b2;--a:#7c83ff;--r:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:16px system-ui,sans-serif;padding:14px 14px 110px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:16px;padding:16px;margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:var(--t);background:transparent;border:1px solid var(--b);border-radius:12px;padding:10px 14px}
+input,select,textarea{width:100%;margin:6px 0;background:#10152a}
+button{cursor:pointer;margin:4px 4px 0 0;font-weight:600}
+.p{background:var(--a);border-color:var(--a);color:#fff}.d{color:var(--r);border-color:#5b2230}
+.row{display:flex;align-items:center;gap:12px}
+.av{width:64px;height:64px;border-radius:50%;background:#3b4bff;display:grid;place-items:center;font-size:28px;font-weight:700;flex:none}
+.st{display:flex;justify-content:space-around;text-align:center;margin:14px 0}
+.st b{display:block;font-size:19px}.st span,.m{color:var(--m);font-size:14px}
+.tick{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1d9bf0;color:#fff;font-size:13px;vertical-align:middle}
+.li{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--b)}
+nav{position:fixed;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-around;background:var(--c);border:1px solid var(--b);border-radius:28px;padding:8px}
+nav button{position:relative;border:0;font-size:22px;margin:0;border-radius:20px;padding:8px 22px}nav .on{background:#262d4a}
+.me,.ot{max-width:80%;padding:8px 12px;border-radius:14px;margin:4px 0;width:fit-content}
+.me{background:var(--a);margin-left:auto}.ot{background:#252c48}
+.av{overflow:hidden}.av img{width:100%;height:100%;object-fit:cover}
+.bd{position:absolute;top:0;right:8px;background:#ef4444;color:#fff;font:700 12px system-ui;border-radius:10px;min-width:18px;padding:1px 5px;font-style:normal}
+.nt{padding:12px 0;border-top:1px solid var(--b)}.new{border-left:3px solid var(--a);padding-left:10px}
+#ov{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:20px;z-index:9}
+</style></head><body>
+<div id="app"></div><nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SB_URL='https://ljnpvjbtnfbieyrheqvb.supabase.co', SB_KEY='sb_publishable_pcyrU_YMQWG0iNvDGRNPrA_D6zvOQaq', DOM='@muhasebe.app';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const CL=['işçi','operatör','muhasebe','amir','yönetici'];
+const GUN=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'],VR=['00:00 - 08:00','08:00 - 16:00','16:00 - 00:00'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tl=n=>Number(n).toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
+const dt=d=>new Date(d).toLocaleDateString('tr-TR');
+const tick=v=>v?' <span class="tick">✓</span>':'';
+const err=e=>alert('Hata: '+(e.message||e));
+let me=null,tab='p',pid=null,timer=null,U=null,unseen=0;
+
+async function boot(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)return loginView();
+ const {data}=await sb.from('muh_profiles').select('*').eq('id',session.user.id).maybeSingle();
+ if(!data){await sb.auth.signOut();return loginView('Bu hesap sistemde kayıtlı değil.');}
+ me=data;go('p',me.id);popup();
+}
+function loginView(m=''){
+ $('nav').innerHTML='';
+ $('app').innerHTML=`<div class=card><h2>Giriş yap</h2><input id=u placeholder="Kullanıcı adı" autocapitalize=off><input id=pw type=password placeholder="Şifre"><button class=p onclick="login()">Giriş yap</button><p class=m style="color:#ff8a8a">${esc(m)}</p></div>`;
+}
+async function login(){
+ const {error}=await sb.auth.signInWithPassword({email:$('u').value.trim().toLowerCase()+DOM,password:$('pw').value});
+ if(error)return loginView('Kullanıcı adı veya şifre hatalı.');
+ boot();
+}
+async function out(){await sb.auth.signOut();me=null;loginView();}
+function go(t,id){clearInterval(timer);tab=t;pid=id||null;draw();}
+async function badge(){
+ const {count}=await sb.from('muh_notifs').select('*',{count:'exact',head:true}).eq('user_id',me.id).eq('seen',false);
+ unseen=count||0;
+}
+function navb(){
+ $('nav').innerHTML=`<button class="${tab=='p'&&pid==me.id?'on':''}" onclick="go('p','${me.id}')">👤</button><button class="${tab=='n'?'on':''}" onclick="go('n')">🔔${unseen?`<i class=bd>${unseen}</i>`:''}</button>${me.is_admin?`<button class="${tab=='l'||(tab=='p'&&pid!=me.id)?'on':''}" onclick="go('l')">➕</button>`:''}`;
+}
+async function draw(){
+ $('app').innerHTML='<p class=m>Yükleniyor…</p>';
+ try{await badge();navb();await({p:profile,n:notifs,l:people}[tab])();}catch(e){err(e);}
+}
+
+async function profile(){
+ const {data:u,error}=await sb.from('muh_profiles').select('*').eq('id',pid).single();
+ if(error)throw error;
+ const {data:ab}=await sb.from('muh_absences').select('*').eq('user_id',pid).order('day',{ascending:false});
+ const A=me.is_admin,self=pid==me.id;U=u;
+ let ml=[],pl=[],sm='';
+ if(self&&A){
+  const all=(await sb.from('muh_profiles').select('class,shift,weekly_off')).data||[];
+  const c=(sh,k)=>all.filter(x=>x.shift==sh&&(!k||x.class==k)).length;
+  sm=`<div class=card><b>Vardiya dağılımı</b><table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class=m><td></td><td>İşçi</td><td>Operatör</td><td>Toplam</td></tr>${[[1,VR[0]],[2,VR[1]],[3,VR[2]],[null,'Atanmadı']].map(([i,v])=>`<tr><td style="padding:6px 0">${v}</td><td>${c(i,'işçi')}</td><td>${c(i,'operatör')}</td><td>${c(i)}</td></tr>`).join('')}</table><p class=m>Hafta tatili: ${GUN.map((g,i)=>g.slice(0,3)+' '+all.filter(x=>x.weekly_off==i+1).length).join(' · ')}</p></div>`;
+ }
+ if(self){
+  ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(10)).data||[];
+  if(A)pl=(await sb.from('muh_leaves').select('*,muh_profiles(full_name,leave_days)').eq('status','bekliyor').order('created_at')).data||[];
+ }
+ const pend=pl.length?`<div class=card><b>Bekleyen izin talepleri</b>${pl.map(x=>`<div class=li style="display:block"><div>${esc(x.muh_profiles.full_name)}: ${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</div><div class=m>Kalan izni: ${x.muh_profiles.leave_days} gün</div><button class=p onclick="decide(${x.id},true)">Onayla</button><button class=d onclick="decide(${x.id},false)">Reddet</button></div>`).join('')}</div>`:'';
+ const req=self?`<div class=card><b>İzin talep et</b><div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button>${ml.map(x=>`<div class=li><span>${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</span><span class=m>${esc(x.status)}</span></div>`).join('')}</div>`:'';
+ $('app').innerHTML=`${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
+ <div class=card><div class=row><div class=av>${u.avatar_url?`<img src="${esc(u.avatar_url)}">`:esc(u.full_name[0]).toUpperCase()}</div><div><b style="font-size:22px">${esc(u.full_name)}</b>${tick(u.verified)}<div class=m>${esc(u.class)}${u.is_admin?' · admin':''} (@${esc(u.username)})</div></div></div>
+ <div class=st><div><b>${tl(u.salary)}</b><span>maaş</span></div><div><b>${u.leave_days}</b><span>kalan izin (gün)</span></div><div><b>${ab.length}</b><span>gelmediği gün</span></div></div><p class=m>Hafta tatili: ${u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi'} · Vardiya: ${u.shift?VR[u.shift-1]:'atanmadı'}</p>
+ ${A?`<button onclick="ed('salary','Yeni maaş (₺)')">Maaş düzenle</button><button onclick="ed('leave_days','Kalan yıllık izin (gün)')">Yıllık izin düzenle</button>
+ <div class=m style="margin-top:10px">Sınıf düzenle</div><select onchange="upd({class:this.value})">${CL.map(c=>`<option ${c==u.class?'selected':''}>${c}</option>`).join('')}</select>
+ <div class=m style="margin-top:10px">Hafta tatili</div><select onchange="upd({weekly_off:this.value?+this.value:null})"><option value="">Seçilmedi</option>${GUN.map((g,i)=>`<option value=${i+1} ${u.weekly_off==i+1?'selected':''}>${g}</option>`).join('')}</select>
+ <div class=m style="margin-top:10px">Vardiya</div><select onchange="upd({shift:this.value?+this.value:null})"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${u.shift==i+1?'selected':''}>${v}</option>`).join('')}</select>
+ <button onclick="upd({verified:${!u.verified}})">${u.verified?'Mavi tiki kaldır':'Mavi tik ekle'}</button><button onclick="$('ph').click()">Fotoğraf ekle</button><input type=file id=ph accept="image/*" hidden onchange="photo(this)">
+ ${self?'':`${me.is_founder&&!u.is_founder?`<button onclick="upd({is_admin:${!u.is_admin}})">${u.is_admin?'Admin yetkisini kaldır':'Admin yetkisi ver'}</button>`:''}<button onclick="$('nb').style.display='block'">Bildirim gönder</button><button onclick="newpw()">Yeni şifre belirle</button><button class=d onclick="fire()">İşten çıkart</button><div id=nb style="display:none"><textarea id=nt rows=3 maxlength=500 placeholder="Bildirim yaz"></textarea><button class=p onclick="bildir()">Gönder</button></div>`}`:''}
+ ${self?`<button onclick="pwSelf()">Şifremi değiştir</button><button onclick="out()">Çıkış yap</button>`:''}</div>
+ <div class=card><b>Gelmediği günler</b>${ab.map(a=>`<div class=li><span>${new Date(a.day).toLocaleDateString('tr-TR')}</span>${A?`<button class=d onclick="delAb(${a.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Kayıt yok.</p>'}
+ ${A?`<div class=m style="margin-top:10px">Gelmediği günleri düzenle</div><input type=date id=ad><button onclick="addAb()">Gün ekle</button>`:''}</div>${req}`;
+}
+async function upd(o){const {error}=await sb.from('muh_profiles').update(o).eq('id',U.id);if(error)return err(error);if(U.id==me.id)Object.assign(me,o);draw();}
+function ed(k,q){
+ const v=prompt(q,U[k]);if(v===null)return;
+ const n=Number(v.replace(',','.'));
+ if(v.trim()===''||isNaN(n)||n<0)return alert('Geçerli bir sayı gir.');
+ upd({[k]:n});
+}
+async function addAb(){const d=$('ad').value;if(!d)return;const {error}=await sb.from('muh_absences').insert({user_id:pid,day:d});if(error)return err(error);draw();}
+async function delAb(id){const {error}=await sb.from('muh_absences').delete().eq('id',id);if(error)return err(error);draw();}
+async function reqLeave(){
+ const a=$('lf').value,b=$('lt').value;
+ if(!a||!b||b<a)return alert('Başlangıç ve bitiş tarihini doğru seç.');
+ const {error}=await sb.rpc('muh_request_leave',{p_start:a,p_end:b});
+ if(error)return err(error);alert('Talebin gönderildi.');draw();
+}
+async function decide(id,ok){
+ if(!confirm(ok?'Talep onaylansın mı? Günler yıllık izinden düşer.':'Talep reddedilsin mi?'))return;
+ const {error}=await sb.rpc('muh_decide_leave',{p_id:id,p_ok:ok});
+ if(error)return err(error);draw();
+}
+async function fire(){
+ if(!confirm(U.full_name+' işten çıkarılsın mı? Profili silinir ve bir daha giriş yapamaz.'))return;
+ if(prompt('Emin misin? Onaylamak için kullanıcı adını yaz: '+U.username)!==U.username)return alert('Vazgeçildi.');
+ const {error}=await sb.rpc('muh_delete_member',{p_id:U.id});if(error)return err(error);go('l');
+}
+async function newpw(){const p=prompt('Yeni şifre (en az 6 karakter)');if(!p)return;const {error}=await sb.rpc('muh_set_password',{p_id:U.id,p_pw:p});error?err(error):alert('Şifre değişti.');}
+async function pwSelf(){const p=prompt('Yeni şifren (en az 6 karakter)');if(!p)return;const {error}=await sb.auth.updateUser({password:p});error?err(error):alert('Şifre değişti.');}
+
+async function people(){
+ const {data,error}=await sb.from('muh_profiles').select('id,full_name,username,class,verified').order('full_name');
+ if(error)throw error;
+ $('app').innerHTML=`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı (a-z, 0-9)" autocapitalize=off><input id=nn placeholder="Ad soyad"><input id=np placeholder="Şifre (en az 6 karakter)"><button class=p onclick="addMember()">Üye ekle</button></div>
+ <input id=q placeholder="Ara" oninput="flt()"><div class=card id=ls>${data.map(u=>`<div class=li data-s="${esc((u.full_name+u.username).toLowerCase())}" onclick="go('p','${u.id}')"><span>${esc(u.full_name)}${tick(u.verified)}</span><span class=m>${esc(u.class)}</span></div>`).join('')}</div>`;
+}
+function flt(){const q=$('q').value.toLowerCase();document.querySelectorAll('#ls .li').forEach(e=>e.style.display=e.dataset.s.includes(q)?'':'none');}
+async function addMember(){
+ const u=$('nu').value.trim().toLowerCase(),n=$('nn').value.trim(),p=$('np').value;
+ if(!/^[a-z0-9._-]{3,}$/.test(u)||!n||p.length<6)return alert('Kullanıcı adı (a-z, 0-9, en az 3 karakter), ad soyad ve en az 6 karakterli şifre gerekli.');
+ const t=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'tmp'}});
+ const {data,error}=await t.auth.signUp({email:u+DOM,password:p});
+ if(error||!data.user)return err(error||'Kullanıcı oluşturulamadı.');
+ const r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:n});
+ if(r.error)return err(r.error);
+ draw();
+}
+
+async function notifs(){
+ const {data,error}=await sb.from('muh_notifs').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(50);
+ if(error)throw error;
+ $('app').innerHTML=`<div class=card><b>Bildirimler</b>${data.map(n=>`<div class="nt ${n.seen?'':'new'}">${esc(n.body)}<div class=m>${new Date(n.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Bildirim yok.</p>'}</div>`;
+ if(unseen){await sb.rpc('muh_mark_seen');unseen=0;navb();}
+}
+async function bildir(){
+ const b=$('nt').value.trim();if(!b)return;
+ const {error}=await sb.from('muh_notifs').insert({user_id:U.id,body:b});
+ if(error)return err(error);
+ $('nt').value='';$('nb').style.display='none';alert('Bildirim gönderildi.');
+}
+async function popup(){
+ const {data}=await sb.from('muh_notifs').select('body').eq('user_id',me.id).eq('seen',false).order('created_at');
+ if(!data||!data.length)return;
+ const o=document.createElement('div');o.id='ov';
+ o.innerHTML=`<div class=card style="max-width:420px;width:100%"><b>🔔 ${data.length} yeni bildirimin var</b>${data.map(n=>`<div class=nt>${esc(n.body)}</div>`).join('')}<button class=p onclick="ack()">Tamam</button></div>`;
+ document.body.appendChild(o);
+}
+async function ack(){await sb.rpc('muh_mark_seen');unseen=0;$('ov').remove();navb();}
+let pz={};
+async function photo(inp){
+ const f=inp.files[0];if(!f)return;
+ const bm=await createImageBitmap(f);inp.value='';
+ pz={bm,z:1,x:0,y:0};
+ const o=document.createElement('div');o.id='ov';
+ o.innerHTML=`<div class=card style="text-align:center"><canvas id=cv width=260 height=260 style="border-radius:50%;touch-action:none"></canvas><p class=m>Sürükleyerek konumlandır, çubukla yakınlaştır</p><input type=range id=zm min=1 max=4 step=.01 value=1><button class=p onclick="phSave()">Kaydet</button><button onclick="$('ov').remove()">Vazgeç</button></div>`;
+ document.body.appendChild(o);
+ const cv=$('cv');let d=null;
+ $('zm').oninput=e=>{pz.z=+e.target.value;phDraw();};
+ cv.onpointerdown=e=>{d={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);};
+ cv.onpointermove=e=>{if(!d)return;pz.x+=e.clientX-d.x;pz.y+=e.clientY-d.y;d={x:e.clientX,y:e.clientY};phDraw();};
+ cv.onpointerup=()=>{d=null;};
+ phDraw();
+}
+function phDraw(c=$('cv'),size=260){
+ const {bm,z}=pz,s=260/Math.min(bm.width,bm.height)*z,mx=(bm.width*s-260)/2,my=(bm.height*s-260)/2;
+ pz.x=Math.max(-mx,Math.min(mx,pz.x));pz.y=Math.max(-my,Math.min(my,pz.y));
+ const k=size/260,w=bm.width*s*k,h=bm.height*s*k,g=c.getContext('2d');
+ g.fillRect(0,0,size,size);g.drawImage(bm,(size-w)/2+pz.x*k,(size-h)/2+pz.y*k,w,h);
+}
+async function phSave(){
+ try{
+  const c=document.createElement('canvas');c.width=c.height=320;phDraw(c,320);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+  const path=`${U.id}-${Date.now()}.jpg`;
+  const {error}=await sb.storage.from('avatars').upload(path,blob,{contentType:'image/jpeg'});
+  if(error)throw error;
+  $('ov').remove();
+  await upd({avatar_url:sb.storage.from('avatars').getPublicUrl(path).data.publicUrl});
+ }catch(e){err(e);}
+}
+boot();
+</script></body></html>
