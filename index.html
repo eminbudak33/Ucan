@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Muhasebe</title>
+<title>Uçan</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1020"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#0b1020;--c:#161b2e;--b:#252c48;--t:#e8ecf8;--m:#8a93b2;--a:#7c83ff;--r:#ef4444}
 *{box-sizing:border-box}
@@ -49,7 +49,7 @@ async function boot(){
  if(!session)return loginView();
  const {data}=await sb.from('muh_profiles').select('*').eq('id',session.user.id).maybeSingle();
  if(!data){await sb.auth.signOut();return loginView('Bu hesap sistemde kayıtlı değil.');}
- me=data;if(lim()&&left()>6e5){await sb.auth.signOut();me=null;return loginView('Güvenlik için oturumun kapandı, tekrar giriş yap.');}go('p',me.id);popup();
+ me=data;if(lim()&&left()>6e5){await sb.auth.signOut();me=null;return loginView('Güvenlik için oturumun kapandı, tekrar giriş yap.');}go('p',me.id);popup();pushOn(false);clearTray();
 }
 function loginView(m=''){
  $('nav').innerHTML='';
@@ -249,7 +249,7 @@ async function profile(){
  `:''}
  ${self?'':`${A&&me.is_founder&&!u.is_founder?`<button onclick="upd({is_admin:${!u.is_admin}})">${u.is_admin?'Admin yetkisini kaldır':'Admin yetkisi ver'}</button>`:''}<button onclick="$('nb').style.display='block'">Bildirim gönder</button><button onclick="newpw()">Yeni şifre belirle</button><button class=d onclick="fire()">İşten çıkart</button><div id=nb style="display:none"><textarea id=nt rows=3 maxlength=500 placeholder="Bildirim yaz"></textarea><button class=p onclick="bildir()">Gönder</button></div>`}`:'';
  const bd=C&&!self?await bordro(pid):'';
- $('app').innerHTML=`${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
+ $('app').innerHTML=`${self?pc():''}${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
  <div class=card><div class=row><div class=av>${u.avatar_url?`<img src="${esc(u.avatar_url)}">`:esc(u.full_name[0]).toUpperCase()}</div><div>${u.class.startsWith('kıdemli')?`<span class=chip>⭐ ${esc(u.class.charAt(0).toUpperCase()+u.class.slice(1))}</span>`:''}<b style="font-size:22px">${esc(u.full_name)}</b>${tick(u.verified)}<div class=m>${esc(u.class)}${u.is_admin?' · admin':''} (@${esc(u.username)})</div></div></div>
  <div class=st><div><b>${tl(u.salary)}</b><span>maaş</span></div><div><b>${u.leave_days}</b><span>kalan izin (gün)</span></div><div><b>${ab.length}</b><span>gelmediği gün</span></div></div>
  <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Hafta tatili</span><b>${u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi'}</b></div><div><span>Vardiya</span><b>${e?VR[e-1]:'atanmadı'}${e>1&&n!=e?` <small>(haftaya ${VR[n-1]})</small>`:''}</b></div></div>
@@ -482,7 +482,7 @@ async function addMember(){
 async function notifs(){
  const {data,error}=await sb.from('muh_notifs').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(50);
  if(error)throw error;
- $('app').innerHTML=`<div class=card><div class=row style="justify-content:space-between"><b>Bildirimler</b>${data.length?'<button class=d onclick="clearN()">Temizle</button>':''}</div>${data.map(n=>`<div class="nt ${n.seen?'':'new'}">${esc(n.body)}<div class=m>${new Date(n.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Bildirim yok.</p>'}</div>`;
+ $('app').innerHTML=`${pc()}<div class=card><div class=row style="justify-content:space-between"><b>Bildirimler</b>${data.length?'<button class=d onclick="clearN()">Temizle</button>':''}</div>${data.map(n=>`<div class="nt ${n.seen?'':'new'}">${esc(n.body)}<div class=m>${new Date(n.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Bildirim yok.</p>'}</div>`;
  if(unseen){await sb.rpc('muh_mark_seen');unseen=0;navb();}
 }
 async function clearN(){
@@ -543,5 +543,23 @@ const left=()=>Date.now()-Number(localStorage.getItem('lt')||0);
 function lim(){return me&&/işçi|operatör/.test(me.class);}
 async function chk(){if(lim()&&left()>6e5){await out();alert('Güvenlik için oturum süren (10 dakika) doldu, tekrar giriş yap.');}}
 setInterval(chk,15000);setInterval(async()=>{if(me&&tab!='g'){try{await badge();navb();}catch(e){}}},20000);document.addEventListener('visibilitychange',chk);
+const VAPID='BAxPhl80WMAwf0-gs9eZ3myIKjVuIy5BWETF3ZdXQ80LEnA4AcifC9mPtDvVd_i75q7BaoHehJZpuv-lU4dXzpk';
+const b64=s=>{const r=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)));};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+async function pushOn(ask){
+ try{
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!window.Notification)return false;
+  const reg=await navigator.serviceWorker.ready;
+  if(Notification.permission=='default'&&ask)await Notification.requestPermission();
+  if(Notification.permission!='granted')return false;
+  const sub=(await reg.pushManager.getSubscription())||(await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)})),j=sub.toJSON();
+  const {error}=await sb.rpc('muh_push_save',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+  return !error;
+ }catch(e){return false;}
+}
+function pc(){return window.Notification&&'PushManager' in window&&Notification.permission!='granted'?'<div class=card style="border-color:#7c83ff"><b>📲 Telefon bildirimleri</b><p class=m>Uygulama kapalıyken de bildirim ve mesaj gelsin.</p><button class=p onclick="pushBtn()">Bildirimleri aç</button></div>':'';}
+async function pushBtn(){if(await pushOn(true)){alert('Bildirimler açıldı.');draw();}else alert('Bildirim izni verilmedi. Telefon ayarlarından Uçan uygulamasının bildirim iznini aç.');}
+async function clearTray(){try{const r=await navigator.serviceWorker.ready;(await r.getNotifications()).forEach(n=>n.close());}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)clearTray();});
 boot();
 </script></body></html>
