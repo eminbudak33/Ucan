@@ -482,7 +482,7 @@ async function addMember(){
 async function notifs(){
  const {data,error}=await sb.from('muh_notifs').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(50);
  if(error)throw error;
- $('app').innerHTML=`${pc()}<div class=card><div class=row style="justify-content:space-between"><b>Bildirimler</b>${data.length?'<button class=d onclick="clearN()">Temizle</button>':''}</div>${data.map(n=>`<div class="nt ${n.seen?'':'new'}">${esc(n.body)}<div class=m>${new Date(n.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Bildirim yok.</p>'}</div>`;
+ $('app').innerHTML=`${pc()}<div class=card><div class=row style="justify-content:space-between"><b>Bildirimler</b>${data.length?'<button class=d onclick="clearN()">Temizle</button>':''}</div>${data.map(n=>`<div class="nt ${n.seen?'':'new'}">${esc(n.body)}<div class=m>${new Date(n.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Bildirim yok.</p>'}</div><button onclick="pushDiag()">🔧 Bildirim durumunu kontrol et</button>`;
  if(unseen){await sb.rpc('muh_mark_seen');unseen=0;navb();}
 }
 async function clearN(){
@@ -558,6 +558,17 @@ async function pushOn(ask){
  }catch(e){return false;}
 }
 function pc(){return window.Notification&&'PushManager' in window&&Notification.permission!='granted'?'<div class=card style="border-color:#7c83ff"><b>📲 Telefon bildirimleri</b><p class=m>Uygulama kapalıyken de bildirim ve mesaj gelsin.</p><button class=p onclick="pushBtn()">Bildirimleri aç</button></div>':'';}
+async function pushDiag(){
+ const m=[];
+ m.push('Destek: '+('serviceWorker' in navigator)+' / '+('PushManager' in window)+' / '+(!!window.Notification));
+ m.push('İzin: '+(window.Notification?Notification.permission:'yok'));
+ try{
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();m.push('Telefon aboneliği: '+(sub?'var':'yok'));
+  if(!sub&&Notification.permission=='granted'){sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)});m.push('Yeni abonelik açıldı');}
+  if(sub){const j=sub.toJSON(),r=await sb.rpc('muh_push_save',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});m.push('Sisteme kayıt: '+(r.error?r.error.message:'tamam'));m.push('Giriş yapan: '+me.username);}
+ }catch(e){m.push('HATA: '+e.message);}
+ alert(m.join('\n'));
+}
 async function pushBtn(){if(await pushOn(true)){alert('Bildirimler açıldı.');draw();}else alert('Bildirim izni verilmedi. Telefon ayarlarından Uçan uygulamasının bildirim iznini aç.');}
 async function clearTray(){try{const r=await navigator.serviceWorker.ready;(await r.getNotifications()).forEach(n=>n.close());}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clearTray();});
