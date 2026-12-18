@@ -328,53 +328,65 @@ async function lider(){
 }
 const UN=['36-B','37','4-A','12','13','Ünite','5','6','İkizler'];
 let REPS=[],rsaved=false,EDIT=null;
+const LS=[['overtime','Mesaiye kalanlar'],['sistem','Sistem'],['paketleme','Paketleme']];
+const areaCard=(n,u,ex)=>`<div class="card ar" ${ex?'':`data-n="${esc(n)}"`}><b>${ex?`<input class=an placeholder="Çalışma alanı adı" value="${esc(u.name||'')}">`:esc(n)}</b><input class=aw list=nl placeholder="İşçi adı" value="${esc(u.worker||'')}"><input class=ao list=nl placeholder="Operatör adı" value="${esc(u.operator||'')}"><input class=af placeholder="Forklift no" value="${esc(u.forklift||'')}"><input class=ap placeholder="Alınan ürün adı" value="${esc(u.product||'')}"><input class=aq type=number min=0 placeholder="Alınan sayı" value="${u.qty||''}"><label class=m><input type=checkbox class=ac ${u.closed?'checked':''} style="width:auto;margin-right:8px">Kapalı / açılmadı</label></div>`;
+const listCard=(k,t,a)=>`<div class=card><b>${t}</b><div id=L_${k}>${(a&&a.length?a:['']).map(n=>`<input class=l_${k} list=nl value="${esc(n)}" placeholder="Ad Soyad">`).join('')}</div><button onclick="addL('${k}')">+ Kutucuk ekle</button></div>`;
+function addL(k){const i=document.createElement('input');i.className='l_'+k;i.placeholder='Ad Soyad';i.setAttribute('list','nl');$('L_'+k).appendChild(i);i.focus();}
+function addAr(){$('exl').insertAdjacentHTML('beforeend',areaCard(null,{},true));}
 async function rapor(){
  const [{data:pp},{data:rr,error}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_daily').select('*').order('created_at',{ascending:false}).limit(20)]);
  if(error)throw error;REPS=rr||[];
  const boss=me.is_admin||me.class=='yönetici',nm=(pp||[]).map(p=>`<option value="${esc(p.full_name)}">`).join('');
- const E=EDIT?REPS.find(r=>r.id==EDIT):null,U0=E?E.data.units:[],ov=E&&E.data.overtime.length?E.data.overtime:[''],h=x=>esc(x??'');
+ const E=EDIT?REPS.find(r=>r.id==EDIT):null,U0=E?E.data.units:[],h=x=>esc(x??'');
  const act=i=>`<button onclick="repPdf(${i},0)">📄 PDF indir</button><button class=p onclick="repPdf(${i},1)">✉️ Mail ile gönder</button>`;
  const sum=r=>r.data.units.reduce((t,u)=>t+(Number(u.qty)||0),0);
  const done=rsaved&&REPS[0]?`<div class=card style="border-color:#1f8f5f"><b>✅ Kaydedildi</b><p class=m>Kontrol ettiysen PDF yapıp üstlerine gönderebilirsin.</p>${act(0)}</div>`:'';rsaved=false;
  $('app').innerHTML=`${done}${E?`<div class=card style="border-color:#f5a524"><b>✏️ Rapor düzenleniyor</b><br><button onclick="EDIT=null;draw()">Vazgeç</button></div>`:''}<div class=card><b>📊 İş sonu raporu</b><datalist id=nl>${nm}</datalist><input type=date id=rd value="${E?E.day:ymd(new Date())}"><select id=rs><option value="" disabled ${E?'':'selected'}>Vardiya seçin</option>${VR.map((v,i)=>`<option value=${i+1} ${E&&E.shift==i+1?'selected':''}>${v}</option>`).join('')}</select><input id=rv value="${h(E?E.supervisor:me.full_name)}" placeholder="Vardiya amiri"></div>
- ${UN.map((n,i)=>`<div class=card><b>${n}</b><input id=w${i} list=nl value="${h(U0[i]&&U0[i].worker)}" placeholder="İşçi adı"><input id=o${i} list=nl value="${h(U0[i]&&U0[i].operator)}" placeholder="Operatör adı"><input id=f${i} value="${h(U0[i]&&U0[i].forklift)}" placeholder="Forklift no"><input id=p${i} value="${h(U0[i]&&U0[i].product)}" placeholder="Alınan ürün adı"><input id=q${i} type=number min=0 value="${U0[i]&&U0[i].qty?U0[i].qty:''}" placeholder="Alınan sayı"></div>`).join('')}
- <div class=card><b>Mesaiye kalanlar</b><div id=ovl>${ov.map(n=>`<input class=ov list=nl value="${h(n)}" placeholder="Ad Soyad">`).join('')}</div><button onclick="addOv()">+ Kutucuk ekle</button></div>
- <button class=p style="width:100%;padding:14px" onclick="repSave()">${E?'Güncelle':'Kaydet'}</button>
+ ${UN.map(n=>areaCard(n,U0.find(u=>u.name==n)||{})).join('')}<div id=exl>${E?U0.filter(u=>!UN.includes(u.name)).map(u=>areaCard(null,u,true)).join(''):''}</div><button onclick="addAr()">+ Alan ekle</button>
+ ${LS.map(([k,t])=>listCard(k,t,E&&E.data[k])).join('')}
+ <button class=p style="width:100%;padding:14px;margin-top:10px" onclick="repSave()">${E?'Güncelle':'Kaydet'}</button>
  <div class=card style="margin-top:14px"><b>Kayıtlı raporlar</b>${REPS.map((r,i)=>`<div class=li style="display:block"><div>${dt(r.day)} · ${VR[r.shift-1]} · ${esc(r.supervisor)} · <b>${sum(r)}</b> adet</div>${act(i)}<button onclick="EDIT=${r.id};draw();window.scrollTo(0,0)">✏️ Düzenle</button>${boss?`<button class=d onclick="repDel(${r.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Henüz rapor yok.</p>'}</div>`;
 }
-function addOv(){const i=document.createElement('input');i.className='ov';i.placeholder='Ad Soyad';i.setAttribute('list','nl');$('ovl').appendChild(i);i.focus();}
 async function repSave(){
  const sh=$('rs').value,sv=$('rv').value.trim(),day=$('rd').value;
  if(!sh||!sv||!day)return alert('Tarih, vardiya ve vardiya amiri boş olamaz.');
- const units=UN.map((n,i)=>({name:n,worker:$('w'+i).value.trim(),operator:$('o'+i).value.trim(),forklift:$('f'+i).value.trim(),product:$('p'+i).value.trim(),qty:Number($('q'+i).value)||0}));
- const overtime=[...document.querySelectorAll('.ov')].map(v=>v.value.trim()).filter(Boolean),row={day,shift:+sh,supervisor:sv,data:{units,overtime}};
+ const units=[...document.querySelectorAll('.ar')].map(c=>{const g=k=>c.querySelector('.'+k).value.trim(),u={name:c.dataset.n||g('an'),worker:g('aw'),operator:g('ao'),forklift:g('af'),product:g('ap'),qty:Number(g('aq'))||0,closed:c.querySelector('.ac').checked};if(!u.worker&&!u.operator&&!u.forklift&&!u.product&&!u.qty)u.closed=true;return u;}).filter(u=>u.name);
+ const data={units};LS.forEach(([k])=>data[k]=[...document.querySelectorAll('.l_'+k)].map(v=>v.value.trim()).filter(Boolean));
+ const row={day,shift:+sh,supervisor:sv,data};
  const {error}=EDIT?await sb.from('muh_daily').update(row).eq('id',EDIT):await sb.from('muh_daily').insert({...row,author:me.id,author_name:me.full_name});
  if(error)return err(error);
- if(EDIT){const id=EDIT;EDIT=null;await draw();alert('Rapor güncellendi.');return;}
+ if(EDIT){EDIT=null;await draw();alert('Rapor güncellendi.');return;}
  rsaved=true;draw();window.scrollTo(0,0);
 }
-async function repDel(id){if(!confirm('Rapor silinsin mi?'))return;const {error}=await sb.from('muh_daily').delete().eq('id',id);if(error)return err(error);draw();}
 async function repPdf(i,mail){
- const r=REPS[i],c=document.createElement('canvas');c.width=1240;c.height=1754;
- const g=c.getContext('2d'),fit=(t,w)=>{t=String(t??'');while(t.length>1&&g.measureText(t).width>w-12)t=t.slice(0,-1);return t;};
- g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.fillStyle='#000';g.strokeStyle='#000';g.lineWidth=2;
- g.font='bold 42px sans-serif';g.fillText('GÜNLÜK İŞ SONU RAPORU',60,90);
- g.font='28px sans-serif';g.fillText(`Tarih: ${dt(r.day)}     Vardiya: ${VR[r.shift-1]}`,60,150);g.fillText('Vardiya amiri: '+r.supervisor,60,195);
- const cols=[['Ünite',110],['İşçi',220],['Operatör',220],['Forklift',120],['Ürün',330],['Adet',120]];let y=240;
- const row=(v,b)=>{let x=60;g.font=(b?'bold ':'')+'24px sans-serif';cols.forEach((k,j)=>{g.strokeRect(x,y,k[1],56);g.fillText(fit(v[j],k[1]),x+6,y+37);x+=k[1];});y+=56;};
- row(cols.map(k=>k[0]),1);r.data.units.forEach(u=>row([u.name,u.worker,u.operator,u.forklift,u.product,u.qty]));
- const tot=r.data.units.reduce((t,u)=>t+(Number(u.qty)||0),0);
- g.font='bold 30px sans-serif';g.fillText('Toplam alınan: '+tot,60,y+55);y+=120;
- g.fillText('Mesaiye kalanlar:',60,y);g.font='26px sans-serif';y+=42;
- let line='';(r.data.overtime.length?r.data.overtime:['-']).forEach(n=>{const t=line?line+',  '+n:n;if(g.measureText(t).width>1100){g.fillText(line,60,y);y+=38;line=n;}else line=t;});g.fillText(line,60,y);
- g.font='22px sans-serif';g.fillText(`Hazırlayan: ${r.author_name||''}  ·  ${new Date(r.created_at).toLocaleString('tr-TR')}`,60,1690);
- const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:'pt',format:'a4'});
- pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,595.28,841.89);
+ const r=REPS[i],W=1754,H=1240,c=document.createElement('canvas');c.width=W;c.height=H;
+ const g=c.getContext('2d'),d=r.data,us=d.units||[],fit=(t,w)=>{t=String(t??'');while(t.length>1&&g.measureText(t).width>w-12)t=t.slice(0,-1);return t;};
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';g.strokeStyle='#000';g.lineWidth=2;
+ const sh=['00 // 08','08 // 16','16 // 24'][r.shift-1],gun=new Date(r.day+'T12:00:00').toLocaleDateString('tr-TR',{weekday:'long'}).toLocaleUpperCase('tr-TR');
+ g.font='bold 36px sans-serif';g.fillText(sh+' VARDİYASI',40,60);g.fillText(gun,640,50);g.font='bold 30px sans-serif';g.fillText(dt(r.day),900,50);
+ const cols=[['ÇALIŞMA ALANI',180],['ÜRÜN',270],['ADET',110],['İŞÇİ',230],['OPERATÖR',230],['FORKLİFT',120]],TW=cols.reduce((t,k)=>t+k[1],0),rh=Math.min(56,Math.floor(900/(us.length+1)));let y=100;
+ const cell=(x,w,t)=>{g.strokeRect(x,y,w,rh);g.fillText(fit(t,w),x+6,y+rh*.68);};
+ const row=(v,b,cl)=>{g.font=(b?'bold ':'')+Math.round(rh*.45)+'px sans-serif';let x=40;
+  if(cl){cell(x,cols[0][1],v[0]);g.fillStyle='#666';cell(x+cols[0][1],TW-cols[0][1],'KAPALI / AÇILMADI');g.fillStyle='#000';}
+  else cols.forEach((k,j)=>{cell(x,k[1],v[j]);x+=k[1];});
+  y+=rh;};
+ row(cols.map(k=>k[0]),1);us.forEach(u=>row([u.name,u.product,u.qty||'',u.worker,u.operator,u.forklift],0,u.closed));
+ const tot=us.reduce((t,u)=>t+(Number(u.qty)||0),0);g.font='bold 30px sans-serif';g.fillText('TOPLAM ALINAN: '+tot,40,y+50);
+ let ry=110;const sec=(t,L)=>{g.font='bold 30px sans-serif';g.fillText(t,1230,ry);g.fillRect(1230,ry+6,g.measureText(t).width,3);ry+=44;g.font='24px sans-serif';(L.length?L:['-']).forEach(l=>{if(ry<1090){g.fillText(fit(l,484),1230,ry);ry+=34;}});ry+=24;};
+ const op=us.filter(u=>!u.closed);
+ sec('İŞÇİ',op.filter(u=>u.worker).map(u=>`${u.worker}  ${u.product||''} ${u.qty||''}`.trim()));
+ sec('FORKLİFT',op.filter(u=>u.operator||u.forklift).map(u=>`${u.operator||''}   ${u.forklift||''}`));
+ sec('SİSTEM',d.sistem||[]);sec('MESAİ',d.overtime||[]);sec('PAKETLEME',d.paketleme||[]);
+ g.textAlign='center';g.font='bold 58px serif';g.fillText((r.supervisor||'').toLocaleUpperCase('tr-TR'),W/2,1185);g.textAlign='left';
+ const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:'pt',format:'a4',orientation:'landscape'});
+ pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,841.89,595.28);
  const blob=pdf.output('blob'),name=`is-sonu-${r.day}-vardiya${r.shift}.pdf`,f=new File([blob],name,{type:'application/pdf'}),sub=`İş sonu raporu - ${dt(r.day)} - ${VR[r.shift-1]}`;
  if(mail&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:sub,text:sub});return;}catch(e){if(e.name=='AbortError')return;}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
  if(mail)setTimeout(()=>{location.href='mailto:?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent('İş sonu raporu ektedir. (İndirilen PDF dosyasını maile ekleyin.)');},800);
 }
+function addOv(){const i=document.createElement('input');i.className='ov';i.placeholder='Ad Soyad';i.setAttribute('list','nl');$('ovl').appendChild(i);i.focus();}
+async function repDel(id){if(!confirm('Rapor silinsin mi?'))return;const {error}=await sb.from('muh_daily').delete().eq('id',id);if(error)return err(error);draw();}
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
  const [{data:pp},{data:rp}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_reports').select('*').order('created_at',{ascending:false}).limit(50)]);
