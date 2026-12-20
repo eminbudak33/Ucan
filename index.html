@@ -13,7 +13,7 @@ button{cursor:pointer;margin:4px 4px 0 0;font-weight:600}
 .p{background:var(--a);border-color:var(--a);color:#fff}.d{color:var(--r);border-color:#5b2230}
 .row{display:flex;align-items:center;gap:12px}
 .av{width:64px;height:64px;border-radius:50%;background:#3b4bff;display:grid;place-items:center;font-size:28px;font-weight:700;flex:none}
-.st{display:flex;justify-content:space-around;text-align:center;margin:14px 0}
+.st{display:flex;flex-wrap:wrap;row-gap:10px;justify-content:space-around;text-align:center;margin:14px 0}
 .st b{display:block;font-size:19px}.st span,.m{color:var(--m);font-size:14px}
 .tick{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1d9bf0;color:#fff;font-size:13px;vertical-align:middle}
 .li{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--b)}
@@ -51,7 +51,7 @@ async function boot(){
  if(!session)return loginView();
  const {data}=await sb.from('muh_profiles').select('*').eq('id',session.user.id).maybeSingle();
  if(!data){await sb.auth.signOut();return loginView('Bu hesap sistemde kayıtlı değil.');}
- me=data;if(lim()&&left()>6e5){await sb.auth.signOut();me=null;return loginView('Güvenlik için oturumun kapandı, tekrar giriş yap.');}go('p',me.id);popup();pushOn(false);clearTray();
+ me=data;if(lim()&&left()>6e5){await sb.auth.signOut();me=null;return loginView('Güvenlik için oturumun kapandı, tekrar giriş yap.');}go('p',me.id);popup();pushOn(false);clearTray();sb.rpc('muh_leave_sync');
 }
 function loginView(m=''){
  $('nav').innerHTML='';
@@ -262,29 +262,35 @@ async function profile(){
  ${C?`<div class=m style="margin-top:10px">Gün ekle</div>${dsel('a')}<button onclick="addAbs(pid,'a')">Ekle</button>`:''}</div>${bd}`;
  if(isW){clearInterval(timer);timer=setInterval(async()=>{const b=$('otbox');if(b&&tab=='p')b.innerHTML=await otWorker();},8000);}
 }
+function kidem(hd){
+ if(!hd)return '';const h=new Date(hd),t=new Date();let y=t.getFullYear()-h.getFullYear();
+ if(t<new Date(t.getFullYear(),h.getMonth(),h.getDate()))y--;
+ const nx=new Date(h.getFullYear()+y+1,h.getMonth(),h.getDate()),dd=k=>k<=5?14:k<=14?20:26;
+ return `<p class=m>Kıdemin: ${Math.max(y,0)} yıl · Sonraki izin hakkı: ${nx.toLocaleDateString('tr-TR')} (+${dd(y+1)} gün)</p>`;
+}
 async function izin(){
  const ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(15)).data||[];
- const {data:u}=await sb.from('muh_profiles').select('leave_days').eq('id',me.id).single();
- $('app').innerHTML=`<div class=card><b>🏖️ İzin talep et</b><p class=m>Kalan yıllık izin: ${u.leave_days} gün</p><div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button></div>
+ const {data:u}=await sb.from('muh_profiles').select('leave_days,hire_date').eq('id',me.id).single();
+ $('app').innerHTML=`<div class=card><b>🏖️ İzin talep et</b><p class=m>Kalan yıllık izin: ${u.leave_days} gün</p>${kidem(u.hire_date)}<div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button></div>
  <div class=card><b>Taleplerim</b>${ml.map(x=>`<div class=li><span>${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</span><b style="color:${SC[x.status]}">${esc(x.status)}</b></div>`).join('')||'<p class=m>Henüz talep yok.</p>'}</div>`;
 }
 async function bordroTab(){$('app').innerHTML=await bordro(me.id);}
 async function bordro(uid){
  const A=me.is_admin||(me.class=='yönetici'&&uid!=me.id);
  const [{data:u},{data:ab},{data:lv},{data:py},{data:dc}]=await Promise.all([sb.from('muh_profiles').select('salary,hire_date,weekly_off,full_name').eq('id',uid).single(),sb.from('muh_absences').select('day,kind').eq('user_id',uid),sb.from('muh_leaves').select('start_date,end_date').eq('user_id',uid).eq('status','onaylandı'),sb.from('muh_pay').select('*').eq('user_id',uid).eq('month',mo).order('created_at'),sb.from('muh_docs').select('*').eq('user_id',uid).order('created_at',{ascending:false}).limit(24)]);
- const [Y,M]=mo.split('-').map(Number),last=new Date(Y,M,0).getDate(),today=ymd(new Date()),st={gelmedi:0,raporlu:0,izinli:0,geldi:0};
+ const [Y,M]=mo.split('-').map(Number),last=new Date(Y,M,0).getDate(),today=ymd(new Date()),st={gelmedi:0,raporlu:0,izinli:0,geldi:0,tatil:0};
  for(let d=1;d<=last;d++){
   const day=`${mo}-${String(d).padStart(2,'0')}`;
   if(day>today||(u.hire_date&&day<u.hire_date))continue;
   const a=ab.find(x=>x.day==day);
   if(a)st[a.kind]++;
   else if(lv.some(x=>x.start_date<=day&&day<=x.end_date))st.izinli++;
-  else if(!u.weekly_off||new Date(Y,M-1,d).getDay()!=u.weekly_off%7)st.geldi++;
+  else if(u.weekly_off&&new Date(Y,M-1,d).getDay()==u.weekly_off%7)st.tatil++;else st.geldi++;
  }
  const B=calcB(u,ab,lv,py,mo);LB=B;
  const net=Number(u.salary)+py.reduce((t,x)=>t+SG[x.kind]*x.amount,0),urls={};
  if(dc.length){const r=await sb.storage.from('payslips').createSignedUrls(dc.map(x=>x.path),3600);(r.data||[]).forEach(x=>urls[x.path]=x.signedUrl);}
- return `${bcard(B)}<div class=card><b>Aylık özet</b><input type=month value="${mo}" onchange="if(this.value){mo=this.value;draw()}"><div class=st><div><b>${st.geldi}</b><span>geldi</span></div><div><b>${st.gelmedi}</b><span>gelmedi</span></div><div><b>${st.raporlu}</b><span>raporlu</span></div><div><b>${st.izinli}</b><span>izinli</span></div></div></div>
+ return `${bcard(B)}<div class=card><b>Aylık özet</b><input type=month value="${mo}" onchange="if(this.value){mo=this.value;draw()}"><div class=st><div><b>${st.geldi}</b><span>geldi</span></div><div><b>${st.gelmedi}</b><span>gelmedi</span></div><div><b>${st.raporlu}</b><span>raporlu</span></div><div><b>${st.izinli}</b><span>izinli</span></div><div><b>${st.tatil}</b><span>hafta tatili</span></div></div></div>
  <div class=card><b>💰 Maaş detayı (${mo})</b><div class=li><span>Maaş</span><span>${tl(u.salary)}</span></div>${py.map(x=>`<div class=li><span>${KT[x.kind]}${x.day?' · '+dt(x.day):''}${x.note?' ('+esc(x.note)+')':''}</span><span>${SG[x.kind]<0?'-':'+'}${tl(x.amount)}${A?` <button class=d onclick="delPay(${x.id})">Sil</button>`:''}</span></div>`).join('')}
  ${A?`<p class=m>Günlük yevmiye: ${tl(u.salary/30)}</p><select id=pk><option value=mesai>Mesai (1,5 günlük)</option><option value=tatil>Resmi tatil (1 günlük)</option></select><input id=pa type=number min=1 value=1 placeholder="Kaç gün"><select id=pm onchange="$('pd').style.display=this.value=='m'?'block':'none'"><option value=a>Tarih: otomatik (bugün)</option><option value=m>Tarih: manuel seç</option></select><input type=date id=pd style="display:none"><button onclick="addPay(${u.salary})">Ekle</button>`:''}</div>
  <div class=card><b>📄 Bordro PDF'leri</b>${dc.map(x=>`<div class=li><a href="${urls[x.path]||'#'}" target=_blank style="color:var(--a)">📄 ${esc(x.month)} bordrosu</a>${A?`<button class=d onclick="delDoc(${x.id},'${x.path}')">Sil</button>`:''}</div>`).join('')||'<p class=m>Henüz bordro yok.</p>'}
@@ -399,12 +405,18 @@ async function otWorker(){
   return `<div class=card style="border-color:#f5a524"><b>📣 Mesai çağrısı</b><p class=m>${VR[c.shift-1]} vardiyası · ${esc(c.by)}</p><p>İşçi: <b>${c.yes_w}/${c.need_w}</b> · Operatör: <b>${c.yes_o}/${c.need_o}</b></p>${c.mine===true?'<p style="color:#3ecf8e">✅ Mesaiye kalacağım dedin</p>':c.mine===false?'<p class=m>Kalmayacağım dedin</p>':''}${full?'<p style="color:#f5a524"><b>Yeterli mesaici bulundu</b></p>':`<button class=p onclick="otAns(${c.id},true)">✅ Mesaiye kalacağım</button>`}<button onclick="otAns(${c.id},false)">❌ Kalmayacağım</button></div>`;}).join('');
 }
 async function otAns(id,y){const {error}=await sb.rpc('muh_ot_answer',{p_call:id,p_yes:y});if(error)alert(error.message);const b=$('otbox');if(b)b.innerHTML=await otWorker();}
-const otLead=oa=>`<div class=card><b>📣 Mesai çağrısı</b><p class=m>Çağrı, şu an çalışan vardiyaya gider.</p><div class=m>Kaç işçi lazım</div><input id=ow type=number min=0 value=0><div class=m>Kaç operatör lazım</div><input id=oo type=number min=0 value=0><button class=p onclick="otNew()">Çağrı yap</button>${oa.map(c=>`<div class=li style="display:block"><b>${VR[c.shift-1]}</b> · İşçi ${c.yes_w}/${c.need_w} · Operatör ${c.yes_o}/${c.need_o}<div class=m>${c.names.length?c.names.map(esc).join(', '):'Henüz kimse yok'}</div><button class=d onclick="otClose(${c.id})">Çağrıyı kapat</button></div>`).join('')}</div>`;
+const otLead=oa=>`<div class=card><b>📣 Mesai çağrısı</b><p class=m>Çağrı, şu an çalışan vardiyaya gider.</p><div class=m>Kaç işçi lazım</div><input id=ow type=number min=0 value=0><div class=m>Kaç operatör lazım</div><input id=oo type=number min=0 value=0><button class=p onclick="otNew()">Çağrı yap</button>${oa.map(c=>`<div class=li style="display:block"><b>${VR[c.shift-1]}</b> · İşçi ${c.yes_w}/${c.need_w} · Operatör ${c.yes_o}/${c.need_o}<div class=m>${c.names.length?c.names.map(esc).join(', '):'Henüz kimse yok'}</div>${c.names.length?`${(me.is_admin||me.class=='yönetici')?`<div class=m>Mesai tarihi (boşsa bugün)</div><input type=date id=od${c.id}>`:''}<button class=p onclick="otRec(${c.id})">✅ Katılanları mesai kaydına işle</button>`:''}<button class=d onclick="otClose(${c.id})">Çağrıyı kapat</button></div>`).join('')}</div>`;
 async function otNew(){
  const w=Number($('ow').value)||0,o=Number($('oo').value)||0;
  if(w+o<1)return alert('En az bir işçi ya da operatör sayısı gir.');
  if(!confirm('Çağrı şu an çalışan vardiyaya gidecek. Gönderilsin mi?'))return;
  const {error}=await sb.rpc('muh_ot_create',{p_w:w,p_o:o});if(error)return err(error);alert('Çağrı gönderildi.');draw();
+}
+async function otRec(id){
+ const e=$('od'+id),d=e&&e.value||null;
+ if(!confirm('Mesaiye kalacağım diyen herkese 1 mesai kaydı işlensin mi? Bu işlem geri alınamaz.'))return;
+ const {data,error}=await sb.rpc('muh_ot_record',{p_call:id,p_day:d});
+ if(error)return err(error);alert(data+' kişinin mesaisi kaydedildi.');draw();
 }
 async function otClose(id){const {error}=await sb.rpc('muh_ot_close',{p_call:id});if(error)return err(error);draw();}
 const FIRMA='UCAN';let LB=null;
