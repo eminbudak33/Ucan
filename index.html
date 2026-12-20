@@ -252,13 +252,15 @@ async function profile(){
  `:''}
  ${self?'':`${A&&me.is_founder&&!u.is_founder?`<button onclick="upd({is_admin:${!u.is_admin}})">${u.is_admin?'Admin yetkisini kaldır':'Admin yetkisi ver'}</button>`:''}<button onclick="$('nb').style.display='block'">Bildirim gönder</button><button onclick="newpw()">Yeni şifre belirle</button><button class=d onclick="fire()">İşten çıkart</button><div id=nb style="display:none"><textarea id=nt rows=3 maxlength=500 placeholder="Bildirim yaz"></textarea><button class=p onclick="bildir()">Gönder</button></div>`}`:'';
  const bd=C&&!self?await bordro(pid):'';
- $('app').innerHTML=`${self?pc():''}${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
+ const isW=self&&/işçi|operatör/.test(me.class),otw=isW?await otWorker():'';
+ $('app').innerHTML=`${self?pc():''}<div id=otbox>${otw}</div>${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
  <div class=card><div class=row><div class=av>${u.avatar_url?`<img src="${esc(u.avatar_url)}">`:esc(u.full_name[0]).toUpperCase()}</div><div>${u.class.startsWith('kıdemli')?`<span class=chip>⭐ ${esc(u.class.charAt(0).toUpperCase()+u.class.slice(1))}</span>`:''}<b style="font-size:22px">${esc(u.full_name)}</b>${tick(u.verified)}<div class=m>${esc(u.class)}${u.is_admin?' · admin':''} (@${esc(u.username)})</div></div></div>
  <div class=st><div><b>${tl(u.salary)}</b><span>maaş</span></div><div><b>${u.leave_days}</b><span>kalan izin (gün)</span></div><div><b>${ab.length}</b><span>gelmediği gün</span></div></div>
  <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Hafta tatili</span><b>${u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi'}</b></div><div><span>Vardiya</span><b>${e?VR[e-1]:'atanmadı'}${e>1&&n!=e?` <small>(haftaya ${VR[n-1]})</small>`:''}</b></div></div>
  ${adm}${self?`<button onclick="pwSelf()">Şifremi değiştir</button><button onclick="out()">Çıkış yap</button>`:''}</div>${rcard}${wcard}
  <div class=card><b>Gelmediği günler</b>${ab.map(a=>`<div class=li><span>${dt(a.day)} · ${esc(a.kind)}</span>${C?`<button class=d onclick="delAb(${a.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Kayıt yok.</p>'}
  ${C?`<div class=m style="margin-top:10px">Gün ekle</div>${dsel('a')}<button onclick="addAbs(pid,'a')">Ekle</button>`:''}</div>${bd}`;
+ if(isW){clearInterval(timer);timer=setInterval(async()=>{const b=$('otbox');if(b&&tab=='p')b.innerHTML=await otWorker();},8000);}
 }
 async function izin(){
  const ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(15)).data||[];
@@ -390,14 +392,29 @@ async function repPdf(i,mail){
 }
 function addOv(){const i=document.createElement('input');i.className='ov';i.placeholder='Ad Soyad';i.setAttribute('list','nl');$('ovl').appendChild(i);i.focus();}
 async function repDel(id){if(!confirm('Rapor silinsin mi?'))return;const {error}=await sb.from('muh_daily').delete().eq('id',id);if(error)return err(error);draw();}
+async function otWorker(){
+ const {data}=await sb.rpc('muh_ot_active'),k=/işçi/.test(me.class)?'w':'o';
+ return (data||[]).map(c=>{const need=k=='w'?c.need_w:c.need_o,yes=k=='w'?c.yes_w:c.yes_o,full=yes>=need&&c.mine!==true;
+  return `<div class=card style="border-color:#f5a524"><b>📣 Mesai çağrısı</b><p class=m>${VR[c.shift-1]} vardiyası · ${esc(c.by)}</p><p>İşçi: <b>${c.yes_w}/${c.need_w}</b> · Operatör: <b>${c.yes_o}/${c.need_o}</b></p>${c.mine===true?'<p style="color:#3ecf8e">✅ Mesaiye kalacağım dedin</p>':c.mine===false?'<p class=m>Kalmayacağım dedin</p>':''}${full?'<p style="color:#f5a524"><b>Yeterli mesaici bulundu</b></p>':`<button class=p onclick="otAns(${c.id},true)">✅ Mesaiye kalacağım</button>`}<button onclick="otAns(${c.id},false)">❌ Kalmayacağım</button></div>`;}).join('');
+}
+async function otAns(id,y){const {error}=await sb.rpc('muh_ot_answer',{p_call:id,p_yes:y});if(error)alert(error.message);const b=$('otbox');if(b)b.innerHTML=await otWorker();}
+const otLead=oa=>`<div class=card><b>📣 Mesai çağrısı</b><p class=m>Çağrı, şu an çalışan vardiyaya gider.</p><div class=m>Kaç işçi lazım</div><input id=ow type=number min=0 value=0><div class=m>Kaç operatör lazım</div><input id=oo type=number min=0 value=0><button class=p onclick="otNew()">Çağrı yap</button>${oa.map(c=>`<div class=li style="display:block"><b>${VR[c.shift-1]}</b> · İşçi ${c.yes_w}/${c.need_w} · Operatör ${c.yes_o}/${c.need_o}<div class=m>${c.names.length?c.names.map(esc).join(', '):'Henüz kimse yok'}</div><button class=d onclick="otClose(${c.id})">Çağrıyı kapat</button></div>`).join('')}</div>`;
+async function otNew(){
+ const w=Number($('ow').value)||0,o=Number($('oo').value)||0;
+ if(w+o<1)return alert('En az bir işçi ya da operatör sayısı gir.');
+ if(!confirm('Çağrı şu an çalışan vardiyaya gidecek. Gönderilsin mi?'))return;
+ const {error}=await sb.rpc('muh_ot_create',{p_w:w,p_o:o});if(error)return err(error);alert('Çağrı gönderildi.');draw();
+}
+async function otClose(id){const {error}=await sb.rpc('muh_ot_close',{p_call:id});if(error)return err(error);draw();}
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
- const [{data:pp},{data:rp}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_reports').select('*').order('created_at',{ascending:false}).limit(50)]);
+ const [{data:pp},{data:rp},{data:oa}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_reports').select('*').order('created_at',{ascending:false}).limit(50),sb.rpc('muh_ot_active')]);
  const c=me.class,mg=me.is_admin||c=='yönetici',isg=c=='iş güvenliği uzmanı',ops=mg||c=='amir'||c=='muhasebe',free=mg||c=='muhasebe',phOk=mg||c=='muhasebe';
  const opts=(pp||[]).map(p=>`<option value=${p.id}>${esc(p.full_name)}</option>`).join('');
  const wl=isg?((await sb.from('muh_warns').select('*').order('created_at',{ascending:false}).limit(100)).data||[]):[],cnt={};
  wl.forEach(x=>cnt[x.target_name]=(cnt[x.target_name]||0)+1);
  $('app').innerHTML=`<div class=card><b>📝 Tutanak tut</b><select id=tp>${opts}</select><textarea id=tb rows=3 maxlength=500 placeholder="Tutanağın nedeni (zorunlu)"></textarea><button class=p onclick="addRep()">Tutanak tut</button></div>
+ ${(mg||c=='amir')?otLead(oa||[]):''}
  ${isg?`<div class=card><b>⚠️ Uyarı cezası ver</b><select id=wp>${opts}</select><textarea id=wb rows=3 maxlength=500 placeholder="Uyarının nedeni (zorunlu)"></textarea><button class=p onclick="addWarn()">Uyarı ver</button>${Object.entries(cnt).map(([k,v])=>`<div class=li><span>${esc(k)}</span><b style="color:#f5a524">${v} uyarı</b></div>`).join('')}</div>`:''}
  ${ops?`<div class=card><b>⏱️ Mesai / Resmi tatil gir</b><select id=mp>${opts}</select><select id=mk><option value=mesai>Mesai (1,5 günlük)</option><option value=tatil>Resmi tatil (1 günlük)</option></select><input id=mn type=number min=1 value=1 placeholder="Kaç gün">${free?`<select id=mm onchange="$('md').style.display=this.value=='m'?'block':'none'"><option value=a>Tarih: otomatik (bugün)</option><option value=m>Tarih: manuel seç</option></select><input type=date id=md style="display:none">`:'<p class=m>Tarih: bugün</p>'}<button class=p onclick="addMes()">Ekle</button></div>
  <div class=card><b>🚫 Gelmediği gün ekle</b><select id=ap>${opts}</select>${dsel('t')}<button class=p onclick="addAbs($('ap').value,'t')">Ekle</button></div>`:''}
