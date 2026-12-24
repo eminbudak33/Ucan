@@ -36,8 +36,8 @@ nav:empty{display:none}
 <script>
 const SB_URL='https://ljnpvjbtnfbieyrheqvb.supabase.co', SB_KEY='sb_publishable_pcyrU_YMQWG0iNvDGRNPrA_D6zvOQaq', DOM='@muhasebe.app';
 const sb=supabase.createClient(SB_URL,SB_KEY);
-const CL=['işçi','kıdemli işçi','silobas personeli','paketleme personeli','konteyner personeli','operatör','kıdemli operatör','konteyner operatörü','iş güvenliği uzmanı','muhasebe','amir','yönetici'];
-const KW=['işçi','kıdemli işçi','konteyner personeli','silobas personeli','paketleme personeli'],KO=['operatör','kıdemli operatör','konteyner operatörü'],kindOf=c=>KW.includes(c)?'w':KO.includes(c)?'o':null;
+const CL=['işçi','kıdemli işçi','silobas personeli','paketleme personeli','konteyner personeli','sistem personeli','operatör','kıdemli operatör','konteyner operatörü','sistem operatörü','iş güvenliği uzmanı','muhasebe','amir','yönetici'];
+const KW=['işçi','kıdemli işçi','konteyner personeli','silobas personeli','paketleme personeli','sistem personeli'],KO=['operatör','kıdemli operatör','konteyner operatörü','sistem operatörü'],kindOf=c=>KW.includes(c)?'w':KO.includes(c)?'o':null;
 const GUN=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'],VR=['00:00 - 08:00','08:00 - 16:00','16:00 - 00:00'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -331,7 +331,7 @@ async function upDoc(inp,uid){
 async function delDoc(id,path){if(!confirm('Bordro silinsin mi?'))return;await sb.storage.from('payslips').remove([path]);const {error}=await sb.from('muh_docs').delete().eq('id',id);if(error)return err(error);draw();}
 let lp='cur';
 const FK='<svg viewBox="0 0 24 24" width="24" height="24" style="vertical-align:-5px"><rect x="4.5" y="2.5" width="1.8" height="16.5" rx=".4" fill="#9aa3c7"/><rect x="1" y="17.4" width="5.8" height="1.6" rx=".4" fill="#9aa3c7"/><rect x="6.8" y="12" width="14.2" height="6.2" rx="1.6" fill="#f5c542"/><path d="M10 12V6.4h7.6V12" fill="none" stroke="#f5c542" stroke-width="1.5" stroke-linejoin="round"/><rect x="11" y="8.4" width="3.2" height="3.6" rx=".8" fill="#9aa3c7"/><circle cx="10.4" cy="19.7" r="2.4" fill="#2a2f4a" stroke="#9aa3c7" stroke-width="1"/><circle cx="17.6" cy="19.7" r="2.4" fill="#2a2f4a" stroke="#9aa3c7" stroke-width="1"/></svg>';
-const CI={'işçi':'👷','kıdemli işçi':'👷⭐','operatör':FK,'kıdemli operatör':FK+'⭐','konteyner personeli':'👷📦','konteyner operatörü':FK+'📦','silobas personeli':'👷🏭','paketleme personeli':'👷📦'};
+const CI={'işçi':'👷','kıdemli işçi':'👷⭐','operatör':FK,'kıdemli operatör':FK+'⭐','konteyner personeli':'👷📦','konteyner operatörü':FK+'📦','silobas personeli':'👷🏭','paketleme personeli':'👷📦','sistem personeli':'👷⚙️','sistem operatörü':FK+'⚙️'};
 async function lider(){
  const d=new Date(),m=lp=='cur'?ymd(d).slice(0,7):lp=='prev'?ymd(new Date(d.getFullYear(),d.getMonth()-1,1)).slice(0,7):null;
  const {data,error}=await sb.rpc('muh_overtime',{p_month:m});
@@ -342,7 +342,7 @@ async function lider(){
 const UN=['36-B','37','4-A','12','13','Ünite','5','6','İkizler'];
 let REPS=[],rsaved=false,EDIT=null;
 const LS=[['overtime','Mesaiye kalanlar'],['sistem','Sistem'],['paketleme','Paketleme']];
-const areaCard=(n,u,ex)=>`<div class="card ar" ${ex?'':`data-n="${esc(n)}"`}><b>${ex?`<input class=an placeholder="Çalışma alanı adı" value="${esc(u.name||'')}">`:esc(n)}</b><input class=aw list=nl placeholder="İşçi adı" value="${esc(u.worker||'')}"><input class=ao list=nl placeholder="Operatör adı" value="${esc(u.operator||'')}"><input class=af placeholder="Forklift no" value="${esc(u.forklift||'')}"><input class=ap placeholder="Alınan ürün adı" value="${esc(u.product||'')}"><input class=aq type=number min=0 placeholder="Alınan sayı" value="${u.qty||''}"><label class=m><input type=checkbox class=ac ${u.closed?'checked':''} style="width:auto;margin-right:8px">Kapalı / açılmadı</label></div>`;
+const areaCard=(n,u,ex)=>`<div class="card ar" ${ex?'':`data-n="${esc(n)}"`}><b>${ex?`<input class=an placeholder="Çalışma alanı adı" value="${esc(u.name||'')}">`:esc(n)}</b><input class=aw list=nl oninput="this.dataset.auto=''" placeholder="İşçi adı" value="${esc(u.worker||'')}"><input class=ao list=nl oninput="this.dataset.auto=''" placeholder="Operatör adı" value="${esc(u.operator||'')}"><input class=af placeholder="Forklift no" value="${esc(u.forklift||'')}"><input class=ap placeholder="Alınan ürün adı" value="${esc(u.product||'')}"><input class=aq type=number min=0 placeholder="Alınan sayı" value="${u.qty||''}"><label class=m><input type=checkbox class=ac ${u.closed?'checked':''} style="width:auto;margin-right:8px">Kapalı / açılmadı</label></div>`;
 const listCard=(k,t,a)=>`<div class=card><b>${t}</b><div id=L_${k}>${(a&&a.length?a:['']).map(n=>`<input class=l_${k} list=nl value="${esc(n)}" placeholder="Ad Soyad">`).join('')}</div><button onclick="addL('${k}')">+ Kutucuk ekle</button></div>`;
 function addL(k){const i=document.createElement('input');i.className='l_'+k;i.placeholder='Ad Soyad';i.setAttribute('list','nl');$('L_'+k).appendChild(i);i.focus();}
 function addAr(){$('exl').insertAdjacentHTML('beforeend',areaCard(null,{},true));}
@@ -350,15 +350,16 @@ async function rapor(){
  const [{data:pp},{data:rr,error}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_daily').select('*').order('created_at',{ascending:false}).limit(20)]);
  if(error)throw error;REPS=rr||[];
  const boss=me.is_admin||me.class=='yönetici',nm=(pp||[]).map(p=>`<option value="${esc(p.full_name)}">`).join('');
- const E=EDIT?REPS.find(r=>r.id==EDIT):null,P=!E&&PLAN?PLAN:null,PD=P?PLANDAY:null,PS=P?PLANSH:0;PLAN=null;const U0=E?E.data.units:(P||[]),h=x=>esc(x??'');
+ const E=EDIT?REPS.find(r=>r.id==EDIT):null,P=null,PD=!E?PLANDAY:null,PS=!E?(PLANSH||shiftNow()):0;PLANDAY=null;PLANSH=0;const U0=E?E.data.units:(P||[]),h=x=>esc(x??'');
  const act=i=>`<button onclick="repPdf(${i},0)">📄 PDF indir</button><button class=p onclick="repPdf(${i},1)">✉️ Mail ile gönder</button>`;
  const sum=r=>r.data.units.reduce((t,u)=>t+(Number(u.qty)||0),0);
  const done=rsaved&&REPS[0]?`<div class=card style="border-color:#1f8f5f"><b>✅ Kaydedildi</b><p class=m>Kontrol ettiysen PDF yapıp üstlerine gönderebilirsin.</p>${act(0)}</div>`:'';rsaved=false;
- $('app').innerHTML=`${done}${E?`<div class=card style="border-color:#f5a524"><b>✏️ Rapor düzenleniyor</b><br><button onclick="EDIT=null;draw()">Vazgeç</button></div>`:''}<div class=card><b>📊 İş sonu raporu</b><datalist id=nl>${nm}</datalist><input type=date id=rd value="${E?E.day:(PD||ymd(new Date()))}"><select id=rs><option value="" disabled ${E||PS?'':'selected'}>Vardiya seçin</option>${VR.map((v,i)=>`<option value=${i+1} ${(E?E.shift:PS)==i+1?'selected':''}>${v}</option>`).join('')}</select><input id=rv value="${h(E?E.supervisor:me.full_name)}" placeholder="Vardiya amiri"></div>
+ $('app').innerHTML=`${done}${E?`<div class=card style="border-color:#f5a524"><b>✏️ Rapor düzenleniyor</b><br><button onclick="EDIT=null;draw()">Vazgeç</button></div>`:''}<div class=card><b>📊 İş sonu raporu</b><p class=m id=plnote></p><datalist id=nl>${nm}</datalist><input type=date id=rd value="${E?E.day:(PD||ymd(new Date()))}" onchange="repPlanFill()"><select id=rs onchange="repPlanFill()"><option value="" disabled ${E||PS?'':'selected'}>Vardiya seçin</option>${VR.map((v,i)=>`<option value=${i+1} ${(E?E.shift:PS)==i+1?'selected':''}>${v}</option>`).join('')}</select><input id=rv value="${h(E?E.supervisor:me.full_name)}" placeholder="Vardiya amiri"></div>
  ${UN.map(n=>areaCard(n,U0.find(u=>u.name==n)||{})).join('')}<div id=exl>${(E||P)?U0.filter(u=>!UN.includes(u.name)).map(u=>areaCard(null,u,true)).join(''):''}</div><button onclick="addAr()">+ Alan ekle</button>
  ${LS.map(([k,t])=>listCard(k,t,E&&E.data[k])).join('')}
  <button class=p style="width:100%;padding:14px;margin-top:10px" onclick="repSave()">${E?'Güncelle':'Kaydet'}</button>
  <div class=card style="margin-top:14px"><b>Kayıtlı raporlar</b>${REPS.map((r,i)=>`<div class=li style="display:block"><div>${dt(r.day)} · ${VR[r.shift-1]} · ${esc(r.supervisor)} · <b>${sum(r)}</b> adet</div>${act(i)}<button onclick="EDIT=${r.id};draw();window.scrollTo(0,0)">✏️ Düzenle</button>${boss?`<button class=d onclick="repDel(${r.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Henüz rapor yok.</p>'}</div>`;
+ if(!E)repPlanFill();
 }
 async function repSave(){
  const sh=$('rs').value,sv=$('rv').value.trim(),day=$('rd').value;
@@ -465,12 +466,13 @@ function bordroPdf(){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 }
 let PLAN=null,PLANDAY=null,PLANSH=0,PLANR=[];
-const AREAS=['36-B','37','4-A','12','13','Ünite','5','6','İkizler','Silobas','Konteyner','Paketleme'];
-const SPEC={Silobas:{w:'silobas personeli'},Konteyner:{w:'konteyner personeli',o:'konteyner operatörü'},Paketleme:{w:'paketleme personeli'}};
+const AREAS=['36-B','37','4-A','12','13','Ünite','5','6','İkizler','Silobas','Konteyner','Paketleme','Sistem'];
+const SHARED=['36-B','37'];
+const SPEC={Silobas:{w:'silobas personeli'},Konteyner:{w:'konteyner personeli',o:'konteyner operatörü'},Paketleme:{w:'paketleme personeli'},Sistem:{w:'sistem personeli',o:'sistem operatörü'}};
 const myAreas=()=>{try{return JSON.parse(localStorage.getItem('plan_x')||'[]');}catch(e){return [];}};
 function planCard(){
- const all=[...AREAS,...myAreas()],h=new Date().getHours(),mine=eff(me)||(h<8?1:h<16?2:3);
- return `<div class=card><b>🧩 Otomatik vardiya dağıtımı</b><div class=m>Tarih</div><input type=date id=pd2 value="${ymd(new Date())}"><div class=m>Vardiya</div><select id=ps>${VR.map((v,i)=>`<option value=${i+1} ${mine==i+1?'selected':''}>${v}</option>`).join('')}</select><div class=m style="margin-top:8px">Açık olan yerleri işaretle (kapalı olanın tikini kaldır)</div>${all.map(a=>`<label class=li><span>${esc(a)}</span><input type=checkbox class=pa value="${esc(a)}" checked style="width:auto"></label>`).join('')}<button onclick="planAdd()">+ Alan ekle</button><button class=p onclick="planRun()">Otomatik dağıt</button><div id=pres></div></div>`;
+ const all=[...AREAS,...myAreas()],h=new Date().getHours(),mine=h<8?1:h<16?2:3;
+ return `<div class=card><b>🧩 Otomatik vardiya dağıtımı</b><div class=m>Tarih</div><input type=date id=pd2 value="${ymd(new Date())}"><div class=m>Vardiya</div><select id=ps>${VR.map((v,i)=>`<option value=${i+1} ${mine==i+1?'selected':''}>${v}</option>`).join('')}</select><div class=m style="margin-top:8px">Açık olan yerleri işaretle (kapalı olanın tikini kaldır). 36-B ve 37'ye tek operatör bakar.</div>${all.map(a=>`<label class=li><span>${esc(a)}</span><input type=checkbox class=pa value="${esc(a)}" checked style="width:auto"></label>`).join('')}<button onclick="planAdd()">+ Alan ekle</button><button class=p onclick="planRun()">Otomatik dağıt</button><div id=pres></div></div>`;
 }
 function planAdd(){const n=(prompt('Yeni çalışma alanının adı')||'').trim();if(!n)return;localStorage.setItem('plan_x',JSON.stringify([...myAreas(),n]));draw();}
 async function planRun(){
@@ -487,14 +489,35 @@ async function planRun(){
  const ded=new Set(open.filter(a=>SPEC[a]).flatMap(a=>[SPEC[a].w,SPEC[a].o].filter(Boolean)));
  const keep=x=>{if(ded.has(x.o_class)){left.push(x);return false;}return true;};
  W=W.filter(keep);O=O.filter(keep);
- open.filter(a=>!SPEC[a]).forEach(a=>{asg[a]={w:W.shift()||null,o:O.shift()||null};});
+ const reg=open.filter(a=>!SPEC[a]),so=reg.some(a=>SHARED.includes(a))?(O.shift()||null):null;
+ reg.forEach(a=>{asg[a]={w:W.shift()||null,o:SHARED.includes(a)?so:(O.shift()||null)};});
  left.push(...W,...O);
  const opt=(k,sel)=>'<option value="">—</option>'+R.filter(x=>kindOf(x.o_class)==k).map(x=>`<option value="${esc(x.o_name)}" ${sel&&sel.o_id==x.o_id?'selected':''}>${esc(x.o_name)}</option>`).join('');
- $('pres').innerHTML=`<p class=m>${R.length} kişi çalışıyor. Her basışta farklı bir dağılım çıkar, gerekirse isimleri değiştirebilirsin.</p>${open.map(a=>`<div class=li style="display:block" data-a="${esc(a)}"><b>${esc(a)}</b><select class=pw>${opt('w',asg[a].w)}</select><select class=po>${opt('o',asg[a].o)}</select></div>`).join('')}${left.length?`<p class=m>Yerleştirilemeyen: ${left.map(x=>esc(x.o_name)+' ('+esc(x.o_class)+')').join(', ')}</p>`:''}<button class=p onclick="planToRep()">📊 İş sonu raporuna aktar</button>`;
+ $('pres').innerHTML=`<p class=m>${R.length} kişi çalışıyor. Her basışta farklı bir dağılım çıkar, gerekirse isimleri değiştirebilirsin.</p>${open.map(a=>`<div class=li style="display:block" data-a="${esc(a)}"><b>${esc(a)}</b><select class=pw onchange="planSave()">${opt('w',asg[a].w)}</select><select class=po onchange="planSave()">${opt('o',asg[a].o)}</select></div>`).join('')}${left.length?`<p class=m>Yerleştirilemeyen: ${left.map(x=>esc(x.o_name)+' ('+esc(x.o_class)+')').join(', ')}</p>`:''}<button class=p onclick="planToRep()">📊 İş sonu raporunu aç</button><p class=m id=plst></p>`;
+ planSave();
 }
-function planToRep(){
- PLAN=[...document.querySelectorAll('#pres [data-a]')].map(r=>({name:r.dataset.a,worker:r.querySelector('.pw').value,operator:r.querySelector('.po').value}));
- PLANSH=+$('ps').value;PLANDAY=$('pd2').value;go('r',me.id);
+const shiftNow=()=>{const h=new Date().getHours();return h<8?1:h<16?2:3;};
+async function planSave(){
+ const day=$('pd2').value,sh=+$('ps').value;if(!day||!$('pres'))return;
+ const units=[...document.querySelectorAll('#pres [data-a]')].map(r=>({name:r.dataset.a,worker:r.querySelector('.pw').value,operator:r.querySelector('.po').value}));
+ const {error}=await sb.rpc('muh_plan_save',{p_day:day,p_shift:sh,p_data:{units}});
+ const n=$('plst');if(n)n.textContent=error?('Kaydedilemedi: '+error.message):'💾 Dağılım kaydedildi, iş sonu raporuna otomatik dolar.';
+}
+function planToRep(){PLANSH=+$('ps').value;PLANDAY=$('pd2').value;go('r',me.id);}
+async function repPlanFill(){
+ const day=$('rd')&&$('rd').value,sh=$('rs')&&+$('rs').value;if(!day||!sh)return;
+ const {data}=await sb.rpc('muh_plan_get',{p_day:day,p_shift:sh});
+ document.querySelectorAll('[data-auto="1"]').forEach(i=>{i.value='';i.dataset.auto='';});
+ document.querySelectorAll('.ar[data-autoarea="1"]').forEach(c=>{if(!c.querySelector('.af').value&&!c.querySelector('.ap').value&&!c.querySelector('.aq').value)c.remove();});
+ const units=data&&data.units?data.units:[];let n=0;
+ units.forEach(u=>{
+  let c=[...document.querySelectorAll('.ar')].find(x=>(x.dataset.n||x.querySelector('.an').value.trim())==u.name);
+  if(!c){$('exl').insertAdjacentHTML('beforeend',areaCard(null,{name:u.name},true));c=[...document.querySelectorAll('.ar')].pop();c.dataset.autoarea='1';}
+  const w=c.querySelector('.aw'),o=c.querySelector('.ao');
+  if(!w.value&&u.worker){w.value=u.worker;w.dataset.auto='1';n++;}
+  if(!o.value&&u.operator){o.value=u.operator;o.dataset.auto='1';n++;}
+ });
+ const p=$('plnote');if(p)p.textContent=n?'✅ Çalışma yerleri otomatik dağıtımdan dolduruldu. İstediğini değiştirebilirsin.':'';
 }
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
