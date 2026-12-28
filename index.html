@@ -224,7 +224,16 @@ async function draw(){
 
 const mon=d=>{d=new Date(d);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d;};
 const ymd=d=>d.toLocaleDateString('sv');
-const eff=(u,d=new Date())=>{if(!u.shift||u.shift==1||!u.shift_from)return u.shift||null;const w=Math.round((mon(d)-mon(u.shift_from))/6048e5);return w%2?5-u.shift:u.shift;};
+const SEQ=[2,3,1],d0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x;};
+const MODES={rot:'Haftalık rotasyon','sabah':'Sabit sabahçı (08-16)','62':'6/2 vardiyası',hs:'Hafta sonu tatilli (08-16)'};
+function c62(u,d){if(!u.cycle_start||!u.shift)return null;const k=Math.round((d0(d)-d0(u.cycle_start))/864e5),m=((k%24)+24)%24;return {b:Math.floor(m/8),pos:m%8};}
+const dOff=(u,d)=>{const m=u.shift_mode||'rot',w=(d.getDay()+6)%7+1;if(m=='hs')return w>=6;if(m=='62'){const c=c62(u,d);return !!c&&c.pos>=6;}return !!u.weekly_off&&w==u.weekly_off;};
+const eff=(u,d=new Date())=>{const m=u.shift_mode||'rot';
+ if(m=='sabah')return 2;if(m=='hs')return dOff(u,d)?0:2;
+ if(m=='62'){const c=c62(u,d);return c?(c.pos>=6?0:SEQ[(SEQ.indexOf(+u.shift)+c.b)%3]):null;}
+ if(!u.shift||u.shift==1||!u.shift_from)return u.shift||null;const w=Math.round((mon(d)-mon(u.shift_from))/6048e5);return w%2?5-u.shift:u.shift;};
+const offText=u=>u.shift_mode=='hs'?'Cumartesi-Pazar':u.shift_mode=='62'?'Döngüye göre (6/2)':(u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi');
+const shiftText=(u,e,n)=>{const m=u.shift_mode||'rot';if(m=='62'&&!u.cycle_start)return '6/2 · başlangıç girilmemiş';return `${e?VR[e-1]:(m=='62'||m=='hs'?'Bugün tatil':'atanmadı')} <small>(${MODES[m]}${m=='rot'&&e>1&&n!=e?'; haftaya '+VR[n-1]:''})</small>`;};
 const KT={prim:'Prim',mesai:'Mesai',avans:'Avans',kesinti:'Kesinti',tatil:'Resmi tatil'},SG={prim:1,mesai:1,tatil:1,avans:-1,kesinti:-1},SC={bekliyor:'#f5b942',onaylandı:'#3ecf8e',reddedildi:'#ef4444'};
 let mo=ymd(new Date()).slice(0,7);
 async function profile(){
@@ -237,7 +246,7 @@ async function profile(){
  let pl=[],sm='';
  if(self&&M){
   pl=(await sb.from('muh_leaves').select('*,muh_profiles(full_name,leave_days)').eq('status','bekliyor').order('created_at')).data||[];
-  const all=(await sb.from('muh_profiles').select('class,shift,shift_from,weekly_off')).data||[];
+  const all=(await sb.from('muh_profiles').select('class,shift,shift_from,weekly_off,shift_mode,cycle_start')).data||[];
   const c=(sh,k)=>all.filter(x=>eff(x)==sh&&(!k||kindOf(x.class)==(k=='işçi'?'w':'o'))).length;
   sm=`<div class=card><b>Vardiya dağılımı (bu hafta)</b><table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class=m><td></td><td>İşçi</td><td>Operatör</td><td>Toplam</td></tr>${[[1,VR[0]],[2,VR[1]],[3,VR[2]],[null,'Atanmadı']].map(([i,v])=>`<tr><td style="padding:6px 0">${v}</td><td>${c(i,'işçi')}</td><td>${c(i,'operatör')}</td><td>${c(i)}</td></tr>`).join('')}</table><p class=m>Hafta tatili: ${GUN.map((g,i)=>g.slice(0,3)+' '+all.filter(x=>x.weekly_off==i+1).length).join(' · ')}</p></div>`;
  }
@@ -247,17 +256,19 @@ async function profile(){
  const rcard=rp.length?`<div class=card style="border-color:#b91c1c;background:#2a1216"><b style="color:#ff6b6b;font-size:18px">🚨 Tutanaklar (${rp.length})</b>${rp.map(x=>`<div class=nt><div>${esc(x.body)}</div><div class=m>${esc(x.author_name)} · ${dt(x.created_at)}</div>${boss?`<button class=d onclick="delRep(${x.id})">Kaldır</button>`:''}</div>`).join('')}</div>`:'';
  const adm=C?`<button onclick="ed('salary','Yeni maaş (₺)')">Maaş düzenle</button><button onclick="ed('leave_days','Kalan yıllık izin (gün)')">Yıllık izin düzenle</button><button onclick="$('ph').click()">Fotoğraf ekle</button><input type=file id=ph accept="image/*" hidden onchange="photo(this,'${u.id}')"><button onclick="upd({verified:${!u.verified}})">${u.verified?'Mavi tiki kaldır':'Mavi tik ekle'}</button>
  <div class=m style="margin-top:10px">Hafta tatili</div><select onchange="upd({weekly_off:this.value?+this.value:null},this.value?'Hafta tatilin '+GUN[this.value-1]+' olarak değiştirildi.':null)"><option value="">Seçilmedi</option>${GUN.map((g,i)=>`<option value=${i+1} ${u.weekly_off==i+1?'selected':''}>${g}</option>`).join('')}</select>
- <div class=m style="margin-top:10px">Vardiya (bu hafta)</div><select onchange="setShift(this.value)"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${e==i+1?'selected':''}>${v}</option>`).join('')}</select>
+ <div class=m style="margin-top:10px">Vardiya düzeni</div><select onchange="upd({shift_mode:this.value},'Vardiya düzenin değişti: '+MODES[this.value]+'.')">${Object.entries(MODES).map(([k,v])=>`<option value=${k} ${(u.shift_mode||'rot')==k?'selected':''}>${v}</option>`).join('')}</select>
+ ${(u.shift_mode||'rot')=='rot'||(u.shift_mode=='62')?`<div class=m style="margin-top:10px">${u.shift_mode=='62'?'İlk 6 günlük bloğun vardiyası':'Vardiya (bu hafta)'}</div><select onchange="setShift(this.value)"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${((u.shift_mode=='62'?u.shift:e)==i+1)?'selected':''}>${v}</option>`).join('')}</select>`:''}
+ ${u.shift_mode=='62'?`<div class=m style="margin-top:10px">6/2 başlangıç günü (ilk çalışma günü)</div><input type=date value="${u.cycle_start||''}" onchange="upd({cycle_start:this.value||null})">`:''}
  ${A?`<div class=m style="margin-top:10px">Sınıf düzenle</div><select onchange="upd({class:this.value})">${CL.map(c=>`<option ${c==u.class?'selected':''}>${c}</option>`).join('')}</select>
  <div class=m style="margin-top:10px">İşe giriş tarihi</div><input type=date value="${u.hire_date||''}" onchange="upd({hire_date:this.value||null})">
  `:''}
- ${self?'':`${A&&me.is_founder&&!u.is_founder?`<button onclick="upd({is_admin:${!u.is_admin}})">${u.is_admin?'Admin yetkisini kaldır':'Admin yetkisi ver'}</button>`:''}<button onclick="$('nb').style.display='block'">Bildirim gönder</button><button onclick="newpw()">Yeni şifre belirle</button><button class=d onclick="fire()">İşten çıkart</button><div id=nb style="display:none"><textarea id=nt rows=3 maxlength=500 placeholder="Bildirim yaz"></textarea><button class=p onclick="bildir()">Gönder</button></div>`}`:'';
+ ${self?'':`${A&&me.is_founder&&!u.is_founder?`<button onclick="upd({is_admin:${!u.is_admin}})">${u.is_admin?'Admin yetkisini kaldır':'Admin yetkisi ver'}</button>`:''}<button onclick="$('nb').style.display='block'">Bildirim gönder</button><button onclick="renameName()">Ad soyad düzenle</button><button onclick="renameUser()">Kullanıcı adı düzenle</button><button onclick="newpw()">Yeni şifre belirle</button><button class=d onclick="fire()">İşten çıkart</button><div id=nb style="display:none"><textarea id=nt rows=3 maxlength=500 placeholder="Bildirim yaz"></textarea><button class=p onclick="bildir()">Gönder</button></div>`}`:'';
  const bd=C&&!self?await bordro(pid):'';
  const isW=self&&!!kindOf(me.class),otw=isW?await otWorker():'';
  $('app').innerHTML=`${self?pc():''}<div id=otbox>${otw}</div>${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
  <div class=card><div class=row><div class=av>${u.avatar_url?`<img src="${esc(u.avatar_url)}">`:esc(u.full_name[0]).toUpperCase()}</div><div>${u.class.startsWith('kıdemli')?`<span class=chip>⭐ ${esc(u.class.charAt(0).toUpperCase()+u.class.slice(1))}</span>`:''}<b style="font-size:22px">${esc(u.full_name)}</b>${tick(u.verified)}<div class=m>${esc(u.class)}${u.is_admin?' · admin':''} (@${esc(u.username)})</div></div></div>
  <div class=st><div><b>${tl(u.salary)}</b><span>maaş</span></div><div><b>${u.leave_days}</b><span>kalan izin (gün)</span></div><div><b>${ab.length}</b><span>gelmediği gün</span></div></div>
- <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Hafta tatili</span><b>${u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi'}</b></div><div><span>Vardiya</span><b>${e?VR[e-1]:'atanmadı'}${e>1&&n!=e?` <small>(haftaya ${VR[n-1]})</small>`:''}</b></div></div>
+ <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Hafta tatili</span><b>${offText(u)}</b></div><div><span>Vardiya</span><b>${shiftText(u,e,n)}</b></div></div>
  ${adm}${self?`<button onclick="pwSelf()">Şifremi değiştir</button><button onclick="out()">Çıkış yap</button>`:''}</div>${rcard}${wcard}
  <div class=card><b>Gelmediği günler</b>${ab.map(a=>`<div class=li><span>${dt(a.day)} · ${esc(a.kind)}</span>${C?`<button class=d onclick="delAb(${a.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Kayıt yok.</p>'}
  ${C?`<div class=m style="margin-top:10px">Gün ekle</div>${dsel('a')}<button onclick="addAbs(pid,'a')">Ekle</button>`:''}</div>${bd}`;
@@ -278,7 +289,7 @@ async function izin(){
 async function bordroTab(){$('app').innerHTML=await bordro(me.id);}
 async function bordro(uid){
  const A=me.is_admin||(me.class=='yönetici'&&uid!=me.id);
- const [{data:u},{data:ab},{data:lv},{data:py},{data:dc}]=await Promise.all([sb.from('muh_profiles').select('salary,hire_date,weekly_off,full_name').eq('id',uid).single(),sb.from('muh_absences').select('day,kind').eq('user_id',uid),sb.from('muh_leaves').select('start_date,end_date').eq('user_id',uid).eq('status','onaylandı'),sb.from('muh_pay').select('*').eq('user_id',uid).eq('month',mo).order('created_at'),sb.from('muh_docs').select('*').eq('user_id',uid).order('created_at',{ascending:false}).limit(24)]);
+ const [{data:u},{data:ab},{data:lv},{data:py},{data:dc}]=await Promise.all([sb.from('muh_profiles').select('salary,hire_date,weekly_off,full_name,shift,shift_from,shift_mode,cycle_start').eq('id',uid).single(),sb.from('muh_absences').select('day,kind').eq('user_id',uid),sb.from('muh_leaves').select('start_date,end_date').eq('user_id',uid).eq('status','onaylandı'),sb.from('muh_pay').select('*').eq('user_id',uid).eq('month',mo).order('created_at'),sb.from('muh_docs').select('*').eq('user_id',uid).order('created_at',{ascending:false}).limit(24)]);
  const [Y,M]=mo.split('-').map(Number),last=new Date(Y,M,0).getDate(),today=ymd(new Date()),st={gelmedi:0,raporlu:0,izinli:0,geldi:0,tatil:0};
  for(let d=1;d<=last;d++){
   const day=`${mo}-${String(d).padStart(2,'0')}`;
@@ -286,7 +297,7 @@ async function bordro(uid){
   const a=ab.find(x=>x.day==day);
   if(a)st[a.kind]++;
   else if(lv.some(x=>x.start_date<=day&&day<=x.end_date))st.izinli++;
-  else if(u.weekly_off&&new Date(Y,M-1,d).getDay()==u.weekly_off%7)st.tatil++;else st.geldi++;
+  else if(dOff(u,new Date(Y,M-1,d)))st.tatil++;else st.geldi++;
  }
  const B=calcB(u,ab,lv,py,mo);LB=B;
  const net=Number(u.salary)+py.reduce((t,x)=>t+SG[x.kind]*x.amount,0),urls={};
@@ -430,7 +441,7 @@ function calcB(u,ab,lv,py,mo){
  for(let d=1;d<=last;d++){
   const day=`${mo}-${String(d).padStart(2,'0')}`;if(u.hire_date&&day<u.hire_date)continue;
   if(day<=today&&ab.some(x=>x.day==day)){a++;continue;}
-  if(u.weekly_off&&new Date(Y,M-1,d).getDay()==u.weekly_off%7){h++;continue;}
+  if(dOff(u,new Date(Y,M-1,d))){h++;continue;}
   if(lv.some(x=>x.start_date<=day&&day<=x.end_date))l++;
  }
  const sm=k=>py.filter(x=>x.kind==k),amt=k=>sm(k).reduce((t,x)=>t+Number(x.amount),0),days=k=>sm(k).reduce((t,x)=>t+(parseFloat(x.note)||1),0);
@@ -519,6 +530,30 @@ async function repPlanFill(){
  });
  const p=$('plnote');if(p)p.textContent=n?'✅ Çalışma yerleri otomatik dağıtımdan dolduruldu. İstediğini değiştirebilirsin.':'';
 }
+const tcase=s=>s.toLocaleLowerCase('tr-TR').replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toLocaleUpperCase('tr-TR'));
+async function bulkAdd(){
+ const ln=(id,cls)=>$(id).value.split('\n').map(x=>x.trim()).filter(x=>x&&x[0]!='#').map(n=>({n:tcase(n.replace(/\s+/g,' ')),cls}));
+ const L=[...ln('bw','işçi'),...ln('bo','operatör')],pw=$('bp').value;
+ if(!L.length||!pw)return alert('Liste ve şifre gerekli.');
+ if(!confirm(L.length+' kişi eklenecek (şifre: '+pw+'). Devam edilsin mi?'))return;
+ const log=$('bl'),say=t=>{log.textContent=t+'\n'+log.textContent;};
+ const {data:ex}=await sb.from('muh_profiles').select('username'),used=new Set((ex||[]).map(x=>x.username));
+ const t=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'tmp'}});
+ let ok=0,fail=0;
+ for(const p of L){
+  const b=uname(p.n);let u=b,k=2;while(used.has(u))u=b+k++;used.add(u);
+  for(let tr=0;tr<8;tr++){
+   const {data,error}=await t.auth.signUp({email:u+DOM,password:crypto.randomUUID()+'Aa1!'});
+   if(error&&/rate|limit|too many/i.test(error.message+(error.status||''))){say('⏳ Hız sınırı, 65 sn bekleniyor… ('+p.n+')');await new Promise(r=>setTimeout(r,65000));continue;}
+   if(error||!data.user){say('❌ '+p.n+': '+(error?error.message:'oluşturulamadı'));fail++;break;}
+   let r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:p.n,p_class:p.cls});
+   if(!r.error)r=await sb.rpc('muh_set_password',{p_id:data.user.id,p_pw:pw});
+   if(r.error){say('❌ '+p.n+': '+r.error.message);fail++;}else{ok++;say('✅ '+ok+'/'+L.length+' '+p.n+' → '+u);}
+   break;
+  }
+ }
+ say('BİTTİ: '+ok+' eklendi, '+fail+' hata.');
+}
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
  const [{data:pp},{data:rp},{data:oa}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_reports').select('*').order('created_at',{ascending:false}).limit(50),sb.rpc('muh_ot_active')]);
@@ -598,13 +633,30 @@ async function fire(){
  if(prompt('Emin misin? Onaylamak için kullanıcı adını yaz: '+U.username)!==U.username)return alert('Vazgeçildi.');
  const {error}=await sb.rpc('muh_delete_member',{p_id:U.id});if(error)return err(error);go('l');
 }
+async function renameName(){
+ const n=(prompt('Yeni ad soyad',U.full_name)||'').trim().replace(/\s+/g,' ');
+ if(!n||n==U.full_name)return;
+ const un=uname(n);if(!un)return alert('Geçerli bir ad soyad yaz.');
+ if(!confirm(`Ad soyad "${n}" olacak.\nKullanıcı adı da "${un}" olarak değişecek. Kişi bundan sonra bu kullanıcı adıyla giriş yapar. Devam edilsin mi?`))return;
+ const {data,error}=await sb.rpc('muh_rename_member',{p_id:U.id,p_name:n,p_username:null});
+ if(error)return err(error);alert('Değişti. Yeni kullanıcı adı: '+data);draw();
+}
+async function renameUser(){
+ const v=(prompt('Yeni kullanıcı adı (Türkçe harf ve boşluk kullanılmaz, otomatik düzeltilir)',U.username)||'').trim();
+ if(!v)return;const un=uname(v);
+ if(!un)return alert('Geçerli bir kullanıcı adı yaz.');if(un==U.username)return;
+ if(!confirm(`Kullanıcı adı "${un}" olacak. Kişi bundan sonra bu adla giriş yapar. Devam edilsin mi?`))return;
+ const {data,error}=await sb.rpc('muh_rename_member',{p_id:U.id,p_name:null,p_username:un});
+ if(error)return err(error);alert('Değişti. Yeni kullanıcı adı: '+data);draw();
+}
 async function newpw(){const p=prompt('Yeni şifre');if(!p)return;const {error}=await sb.rpc('muh_set_password',{p_id:U.id,p_pw:p});error?err(error):alert('Şifre değişti.');}
 async function pwSelf(){const p=prompt('Yeni şifren');if(!p)return;const {error}=await sb.rpc('muh_change_own_password',{p_pw:p});error?err(error):alert('Şifre değişti.');}
 
 async function people(){
  const [{data,error},{data:lg}]=await Promise.all([sb.from('muh_profiles').select('id,full_name,username,class,verified').order('full_name'),sb.from('muh_log').select('*').order('created_at',{ascending:false}).limit(40)]);
  if(error)throw error;
- $('app').innerHTML=`${(me.is_admin||me.class=='yönetici')?`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı" autocapitalize=off><input id=nn placeholder="Ad soyad"><select id=nc>${CL.map(c=>`<option>${c}</option>`).join('')}</select><input id=np placeholder="Şifre"><button class=p onclick="addMember()">Üye ekle</button></div>`:''}
+ $('app').innerHTML=`${(me.is_admin||me.class=='yönetici')?`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı" autocapitalize=off><input id=nn placeholder="Ad soyad"><select id=nc>${CL.map(c=>`<option>${c}</option>`).join('')}</select><input id=np placeholder="Şifre"><button class=p onclick="addMember()">Üye ekle</button></div>
+ <div class=card><b>📥 Toplu üye ekle</b><p class=m>Her satıra bir ad soyad. Kullanıcı adı ad+soyad olur (örn. eminbudak). Sayfa açık kalmalı, ekran kapanmasın.</p><div class=m>İşçiler</div><textarea id=bw rows=5></textarea><div class=m>Operatörler</div><textarea id=bo rows=5></textarea><div class=m>Ortak şifre</div><input id=bp value="33"><button class=p onclick="bulkAdd()">İçe aktar</button><pre id=bl class=m style="white-space:pre-wrap;max-height:240px;overflow:auto"></pre></div>`:''}
  <div class=card><b>Duyuru gönder</b><textarea id=an rows=3 maxlength=500 placeholder="Bütün çalışanlara"></textarea><button class=p onclick="announce()">Gönder</button></div>
  <input id=q placeholder="Ara" oninput="flt()"><div class=card id=ls>${data.map(u=>`<div class=li data-s="${esc((u.full_name+u.username).toLowerCase())}" onclick="go('p','${u.id}')"><span>${esc(u.full_name)}${tick(u.verified)}</span><span class=m>${esc(u.class)}</span></div>`).join('')}</div>
  ${me.is_admin?`<div class=card><b>Değişiklik geçmişi</b><p class=m>Vardiya kodu: 1=00-08, 2=08-16, 3=16-00. Hafta tatili: 1=Pazartesi ... 7=Pazar.</p>${(lg||[]).map(x=>`<div class=nt><div>${esc(x.actor_name)} → ${esc(x.target_name)}: ${esc(x.action)}</div><div class=m>${new Date(x.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Kayıt yok.</p>'}</div>`:''}`;
