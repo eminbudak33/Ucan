@@ -548,7 +548,7 @@ async function bulkAdd(){
    const {data,error}=await t.auth.signUp({email:u+DOM,password:crypto.randomUUID()+'Aa1!'});
    if(error&&/rate|limit|too many/i.test(error.message+(error.status||''))){say('⏳ Hız sınırı, 65 sn bekleniyor… ('+p.n+')');await new Promise(r=>setTimeout(r,65000));continue;}
    if(error||!data.user){say('❌ '+p.n+': '+(error?error.message:'oluşturulamadı'));fail++;break;}
-   let r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:p.n,p_class:p.cls});
+   let r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:p.n,p_class:p.cls,p_hire:$('bh').value||null});
    if(!r.error)r=await sb.rpc('muh_set_password',{p_id:data.user.id,p_pw:pw});
    if(r.error){say('❌ '+p.n+': '+r.error.message);fail++;}else{ok++;say('✅ '+ok+'/'+L.length+' '+p.n+' → '+u);}
    break;
@@ -663,8 +663,8 @@ async function pwSelf(){const p=prompt('Yeni şifren');if(!p)return;const {error
 async function people(){
  const [{data,error},{data:lg}]=await Promise.all([sb.from('muh_profiles').select('id,full_name,username,class,verified').order('full_name'),sb.from('muh_log').select('*').order('created_at',{ascending:false}).limit(40)]);
  if(error)throw error;
- $('app').innerHTML=`${(me.is_admin||me.class=='yönetici')?`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı" autocapitalize=off><input id=nn placeholder="Ad soyad"><select id=nc>${CL.map(c=>`<option>${c}</option>`).join('')}</select><input id=np placeholder="Şifre"><button class=p onclick="addMember()">Üye ekle</button></div>
- <div class=card><b>📥 Toplu üye ekle</b><p class=m>Her satıra bir ad soyad. Kullanıcı adı ad+soyad olur (örn. eminbudak). Sayfa açık kalmalı, ekran kapanmasın.</p><div class=m>İşçiler</div><textarea id=bw rows=5></textarea><div class=m>Operatörler</div><textarea id=bo rows=5></textarea><div class=m>Ortak şifre</div><input id=bp value="33"><button class=p onclick="bulkAdd()">İçe aktar</button><pre id=bl class=m style="white-space:pre-wrap;max-height:240px;overflow:auto"></pre></div>`:''}
+ $('app').innerHTML=`${(me.is_admin||me.class=='yönetici')?`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı" autocapitalize=off><input id=nn placeholder="Ad soyad"><select id=nc>${CL.map(c=>`<option>${c}</option>`).join('')}</select><div class=m>İşe giriş tarihi (geçmiş tarih seçilebilir)</div><input type=date id=nh value="${ymd(new Date())}"><input id=np placeholder="Şifre"><button class=p onclick="addMember()">Üye ekle</button></div>
+ <div class=card><b>📥 Toplu üye ekle</b><p class=m>Her satıra bir ad soyad. Kullanıcı adı ad+soyad olur (örn. eminbudak). Sayfa açık kalmalı, ekran kapanmasın.</p><div class=m>İşçiler</div><textarea id=bw rows=5></textarea><div class=m>Operatörler</div><textarea id=bo rows=5></textarea><div class=m>Ortak şifre</div><input id=bp value="33"><div class=m>İşe giriş tarihi (hepsi için, geçmiş tarih seçilebilir)</div><input type=date id=bh value="${ymd(new Date())}"><button class=p onclick="bulkAdd()">İçe aktar</button><pre id=bl class=m style="white-space:pre-wrap;max-height:240px;overflow:auto"></pre></div>`:''}
  <div class=card><b>Duyuru gönder</b><textarea id=an rows=3 maxlength=500 placeholder="Bütün çalışanlara"></textarea><button class=p onclick="announce()">Gönder</button></div>
  <input id=q placeholder="Ara" oninput="flt()"><div class=card id=ls>${data.map(u=>`<div class=li data-s="${esc((u.full_name+u.username).toLowerCase())}" onclick="go('p','${u.id}')"><span>${esc(u.full_name)}${tick(u.verified)}</span><span class=m>${esc(u.class)}</span></div>`).join('')}</div>
  ${me.is_admin?`<div class=card><b>Değişiklik geçmişi</b><p class=m>Vardiya kodu: 1=00-08, 2=08-16, 3=16-00. Hafta tatili: 1=Pazartesi ... 7=Pazar.</p>${(lg||[]).map(x=>`<div class=nt><div>${esc(x.actor_name)} → ${esc(x.target_name)}: ${esc(x.action)}</div><div class=m>${new Date(x.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Kayıt yok.</p>'}</div>`:''}`;
@@ -677,7 +677,7 @@ async function addMember(){
  const t=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'tmp'}});
  const {data,error}=await t.auth.signUp({email:u+DOM,password:crypto.randomUUID()+'Aa1!'});
  if(error||!data.user)return err(error||'Kullanıcı oluşturulamadı.');
- let r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:n,p_class:$('nc').value});
+ let r=await sb.rpc('muh_add_member',{p_id:data.user.id,p_username:u,p_name:n,p_class:$('nc').value,p_hire:$('nh').value||null});
  if(r.error)return err(r.error);
  r=await sb.rpc('muh_set_password',{p_id:data.user.id,p_pw:p});
  if(r.error)return err(r.error);
