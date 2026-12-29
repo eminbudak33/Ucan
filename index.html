@@ -275,16 +275,17 @@ async function profile(){
  ${C?`<div class=m style="margin-top:10px">Gün ekle</div>${dsel('a')}<button onclick="addAbs(pid,'a')">Ekle</button>`:''}</div>${bd}`;
  if(isW){clearInterval(timer);timer=setInterval(async()=>{const b=$('otbox');if(b&&tab=='p')b.innerHTML=await otWorker();},8000);}
 }
-function kidem(hd){
+function kidem(hd,bd){
  if(!hd)return '';const h=new Date(hd),t=new Date();let y=t.getFullYear()-h.getFullYear();
  if(t<new Date(t.getFullYear(),h.getMonth(),h.getDate()))y--;
- const nx=new Date(h.getFullYear()+y+1,h.getMonth(),h.getDate()),dd=k=>k<=5?14:k<=14?20:26;
- return `<p class=m>Kıdemin: ${Math.max(y,0)} yıl · Sonraki izin hakkı: ${nx.toLocaleDateString('tr-TR')} (+${dd(y+1)} gün)</p>`;
+ const nx=new Date(h.getFullYear()+y+1,h.getMonth(),h.getDate());let g=(k=>k<=5?14:k<=14?20:26)(y+1),yas='';
+ if(bd){const [by,bm,bday]=bd.split('-').map(Number);let a=nx.getFullYear()-by;if(nx.getMonth()+1<bm||(nx.getMonth()+1==bm&&nx.getDate()<bday))a--;if(a>=50&&g<20){g=20;yas=' · 50 yaş kuralı';}}
+ return `<p class=m>Kıdemin: ${Math.max(y,0)} yıl · Sonraki izin hakkı: ${nx.toLocaleDateString('tr-TR')} (+${g} gün${yas})</p>`;
 }
 async function izin(){
  const ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(15)).data||[];
- const {data:u}=await sb.from('muh_profiles').select('leave_days,hire_date').eq('id',me.id).single();
- $('app').innerHTML=`<div class=card><b>🏖️ İzin talep et</b><p class=m>Kalan yıllık izin: ${u.leave_days} gün</p>${kidem(u.hire_date)}<div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button></div>
+ const {data:u}=await sb.from('muh_profiles').select('leave_days,hire_date,birth_date').eq('id',me.id).single();
+ $('app').innerHTML=`<div class=card><b>🏖️ İzin talep et</b><p class=m>Kalan yıllık izin: ${u.leave_days} gün</p>${kidem(u.hire_date,u.birth_date)}<div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button></div>
  <div class=card><b>Taleplerim</b>${ml.map(x=>`<div class=li><span>${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</span><b style="color:${SC[x.status]}">${esc(x.status)}</b></div>`).join('')||'<p class=m>Henüz talep yok.</p>'}</div>`;
 }
 async function bordroTab(){$('app').innerHTML=await bordro(me.id);}
