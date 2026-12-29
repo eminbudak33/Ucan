@@ -259,6 +259,7 @@ async function profile(){
  <div class=m style="margin-top:10px">Vardiya düzeni</div><select onchange="upd({shift_mode:this.value},'Vardiya düzenin değişti: '+MODES[this.value]+'.')">${Object.entries(MODES).map(([k,v])=>`<option value=${k} ${(u.shift_mode||'rot')==k?'selected':''}>${v}</option>`).join('')}</select>
  ${(u.shift_mode||'rot')=='rot'||(u.shift_mode=='62')?`<div class=m style="margin-top:10px">${u.shift_mode=='62'?'İlk 6 günlük bloğun vardiyası':'Vardiya (bu hafta)'}</div><select onchange="setShift(this.value)"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${((u.shift_mode=='62'?u.shift:e)==i+1)?'selected':''}>${v}</option>`).join('')}</select>`:''}
  ${u.shift_mode=='62'?`<div class=m style="margin-top:10px">6/2 başlangıç günü (ilk çalışma günü)</div><input type=date value="${u.cycle_start||''}" onchange="upd({cycle_start:this.value||null})">`:''}
+ <div class=m style="margin-top:10px">Doğum tarihi</div><input type=date value="${u.birth_date||''}" onchange="setBirth(this.value)">
  ${A?`<div class=m style="margin-top:10px">Sınıf düzenle</div><select onchange="upd({class:this.value})">${CL.map(c=>`<option ${c==u.class?'selected':''}>${c}</option>`).join('')}</select>
  <div class=m style="margin-top:10px">İşe giriş tarihi</div><input type=date value="${u.hire_date||''}" onchange="upd({hire_date:this.value||null})">
  `:''}
@@ -268,7 +269,7 @@ async function profile(){
  $('app').innerHTML=`${self?pc():''}<div id=otbox>${otw}</div>${pend}${sm}${self?'':`<button onclick="go('l')">Geri</button>`}
  <div class=card><div class=row><div class=av>${u.avatar_url?`<img src="${esc(u.avatar_url)}">`:esc(u.full_name[0]).toUpperCase()}</div><div>${u.class.startsWith('kıdemli')?`<span class=chip>⭐ ${esc(u.class.charAt(0).toUpperCase()+u.class.slice(1))}</span>`:''}<b style="font-size:22px">${esc(u.full_name)}</b>${tick(u.verified)}<div class=m>${esc(u.class)}${u.is_admin?' · admin':''} (@${esc(u.username)})</div></div></div>
  <div class=st><div><b>${tl(u.salary)}</b><span>maaş</span></div><div><b>${u.leave_days}</b><span>kalan izin (gün)</span></div><div><b>${ab.length}</b><span>gelmediği gün</span></div></div>
- <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Hafta tatili</span><b>${offText(u)}</b></div><div><span>Vardiya</span><b>${shiftText(u,e,n)}</b></div></div>
+ <div class=info><div><span>İşe giriş</span><b>${u.hire_date?dt(u.hire_date):'-'}</b></div><div><span>Yaş</span><b>${u.birth_date?ageOf(u.birth_date)+' yaş · '+dt(u.birth_date):'-'}</b></div><div><span>Hafta tatili</span><b>${offText(u)}</b></div><div><span>Vardiya</span><b>${shiftText(u,e,n)}</b></div></div>
  ${adm}${self?`<button onclick="pwSelf()">Şifremi değiştir</button><button onclick="out()">Çıkış yap</button>`:''}</div>${rcard}${wcard}
  <div class=card><b>Gelmediği günler</b>${ab.map(a=>`<div class=li><span>${dt(a.day)} · ${esc(a.kind)}</span>${C?`<button class=d onclick="delAb(${a.id})">Sil</button>`:''}</div>`).join('')||'<p class=m>Kayıt yok.</p>'}
  ${C?`<div class=m style="margin-top:10px">Gün ekle</div>${dsel('a')}<button onclick="addAbs(pid,'a')">Ekle</button>`:''}</div>${bd}`;
@@ -553,6 +554,12 @@ async function bulkAdd(){
   }
  }
  say('BİTTİ: '+ok+' eklendi, '+fail+' hata.');
+}
+const ageOf=s=>{const [y,m,d]=s.split('-').map(Number),t=new Date();let a=t.getFullYear()-y;if(t.getMonth()+1<m||(t.getMonth()+1==m&&t.getDate()<d))a--;return a;};
+function setBirth(v){
+ if(v&&ageOf(v)<0)return alert('Doğum tarihi gelecekte olamaz.');
+ if(v&&(ageOf(v)<14||ageOf(v)>85)&&!confirm('Yaş '+ageOf(v)+' çıkıyor. Doğru mu?'))return draw();
+ upd({birth_date:v||null});
 }
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
