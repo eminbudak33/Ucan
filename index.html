@@ -225,7 +225,7 @@ async function draw(){
 const mon=d=>{d=new Date(d);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d;};
 const ymd=d=>d.toLocaleDateString('sv');
 const SEQ=[2,3,1],d0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x;};
-const MODES={rot:'Haftalık rotasyon','sabah':'Sabit sabahçı (08-16)','62':'6/2 vardiyası',hs:'Hafta sonu tatilli (08-16)'};
+const MODES={rot:'Haftalık rotasyon','sabah':'Sabit sabahçı (08-16)','62':'6/2 vardiyası',hs:'Hafta sonu tatilli (08-17)'};
 function c62(u,d){if(!u.cycle_start||!u.shift)return null;const k=Math.round((d0(d)-d0(u.cycle_start))/864e5),m=((k%24)+24)%24;return {b:Math.floor(m/8),pos:m%8};}
 const dOff=(u,d)=>{const m=u.shift_mode||'rot',w=(d.getDay()+6)%7+1;if(m=='hs')return w>=6;if(m=='62'){const c=c62(u,d);return !!c&&c.pos>=6;}return !!u.weekly_off&&w==u.weekly_off;};
 const eff=(u,d=new Date())=>{const m=u.shift_mode||'rot';
@@ -233,7 +233,7 @@ const eff=(u,d=new Date())=>{const m=u.shift_mode||'rot';
  if(m=='62'){const c=c62(u,d);return c?(c.pos>=6?0:SEQ[(SEQ.indexOf(+u.shift)+c.b)%3]):null;}
  if(!u.shift||u.shift==1||!u.shift_from)return u.shift||null;const w=Math.round((mon(d)-mon(u.shift_from))/6048e5);return w%2?5-u.shift:u.shift;};
 const offText=u=>u.shift_mode=='hs'?'Cumartesi-Pazar':u.shift_mode=='62'?'Döngüye göre (6/2)':(u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi');
-const shiftText=(u,e,n)=>{const m=u.shift_mode||'rot';if(m=='62'&&!u.cycle_start)return '6/2 · başlangıç girilmemiş';return `${e?VR[e-1]:(m=='62'||m=='hs'?'Bugün tatil':'atanmadı')} <small>(${MODES[m]}${m=='rot'&&e>1&&n!=e?'; haftaya '+VR[n-1]:''})</small>`;};
+const shiftText=(u,e,n)=>{const m=u.shift_mode||'rot';if(m=='62'&&!u.cycle_start)return '6/2 · başlangıç girilmemiş';return `${e?(m=='hs'?'08:00 - 17:00':VR[e-1]):(m=='62'||m=='hs'?'Bugün tatil':'atanmadı')} <small>(${MODES[m]}${m=='rot'&&e>1&&n!=e?'; haftaya '+VR[n-1]:''})</small>`;};
 const KT={prim:'Prim',mesai:'Mesai',avans:'Avans',kesinti:'Kesinti',tatil:'Resmi tatil'},SG={prim:1,mesai:1,tatil:1,avans:-1,kesinti:-1},SC={bekliyor:'#f5b942',onaylandı:'#3ecf8e',reddedildi:'#ef4444'};
 let mo=ymd(new Date()).slice(0,7);
 async function profile(){
