@@ -422,7 +422,7 @@ async function otWorker(){
   return `<div class=card style="border-color:#f5a524"><b>📣 Mesai çağrısı</b><p class=m>${VR[c.shift-1]} vardiyası · ${esc(c.by)}</p><p>İşçi: <b>${c.yes_w}/${c.need_w}</b> · Operatör: <b>${c.yes_o}/${c.need_o}</b></p>${c.mine===true?'<p style="color:#3ecf8e">✅ Mesaiye kalacağım dedin</p>':c.mine===false?'<p class=m>Kalmayacağım dedin</p>':''}${full?'<p style="color:#f5a524"><b>Yeterli mesaici bulundu</b></p>':`<button class=p onclick="otAns(${c.id},true)">✅ Mesaiye kalacağım</button>`}<button onclick="otAns(${c.id},false)">❌ Kalmayacağım</button></div>`;}).join('');
 }
 async function otAns(id,y){const {error}=await sb.rpc('muh_ot_answer',{p_call:id,p_yes:y});if(error)alert(error.message);const b=$('otbox');if(b)b.innerHTML=await otWorker();}
-const otLead=oa=>`<div class=card><b>📣 Mesai çağrısı</b><p class=m>Çağrı, şu an çalışan vardiyaya gider.</p><div class=m>Kaç işçi lazım</div><input id=ow type=number min=0 value=0><div class=m>Kaç operatör lazım</div><input id=oo type=number min=0 value=0><button class=p onclick="otNew()">Çağrı yap</button>${oa.map(c=>`<div class=li style="display:block"><b>${VR[c.shift-1]}</b> · İşçi ${c.yes_w}/${c.need_w} · Operatör ${c.yes_o}/${c.need_o}<div class=m>${c.names.length?c.names.map(esc).join(', '):'Henüz kimse yok'}</div>${c.names.length?`${(me.is_admin||me.class=='yönetici')?`<div class=m>Mesai tarihi (boşsa bugün)</div><input type=date id=od${c.id}>`:''}<button class=p onclick="otRec(${c.id})">✅ Katılanları mesai kaydına işle</button>`:''}<button class=d onclick="otClose(${c.id})">Çağrıyı kapat</button></div>`).join('')}</div>`;
+const otLead=oa=>`<div class=card><b>📣 Mesai çağrısı</b><p class=m>Çağrı, şu an çalışan vardiyaya gider.</p><div class=m>Kaç işçi lazım</div><input id=ow type=number min=0 value=0><div class=m>Kaç operatör lazım</div><input id=oo type=number min=0 value=0><button class=p onclick="otNew()">Çağrı yap</button><button onclick="otAuto()">⚙️ Otomatik mesai ayarla</button><div id=otres></div>${oa.map(c=>`<div class=li style="display:block"><b>${VR[c.shift-1]}</b> · İşçi ${c.yes_w}/${c.need_w} · Operatör ${c.yes_o}/${c.need_o}<div class=m>${c.names.length?c.names.map(esc).join(', '):'Henüz kimse yok'}</div>${c.names.length?`${(me.is_admin||me.class=='yönetici')?`<div class=m>Mesai tarihi (boşsa bugün)</div><input type=date id=od${c.id}>`:''}<button class=p onclick="otRec(${c.id})">✅ Katılanları mesai kaydına işle</button>`:''}<button class=d onclick="otClose(${c.id})">Çağrıyı kapat</button></div>`).join('')}</div>`;
 async function otNew(){
  const w=Number($('ow').value)||0,o=Number($('oo').value)||0;
  if(w+o<1)return alert('En az bir işçi ya da operatör sayısı gir.');
@@ -563,6 +563,36 @@ function setBirth(v){
  if(v&&ageOf(v)<0)return alert('Doğum tarihi gelecekte olamaz.');
  if(v&&(ageOf(v)<14||ageOf(v)>85)&&!confirm('Yaş '+ageOf(v)+' çıkıyor. Doğru mu?'))return draw();
  upd({birth_date:v||null});
+}
+const OPRI=[['37'],['36b','36'],['unite'],['4a'],['piyasa'],['gemi']],DED=['konteyner personeli','konteyner operatörü','silobas personeli','paketleme personeli','sistem personeli','sistem operatörü'];
+const nrm=t=>uname(String(t||'')).replace(/[^a-z0-9]/g,'');
+function otPick(k,need,units,R){
+ const byName={};R.forEach(x=>byName[x.o_name]=x);
+ const out=[],seen=new Set(),key=k=='w'?'worker':'operator';
+ const add=(p,a,fb)=>{if(!p||seen.has(p.o_id)||out.length>=need)return;if(fb&&DED.includes(p.o_class))return;seen.add(p.o_id);out.push({id:p.o_id,name:p.o_name,area:a,k});};
+ OPRI.forEach(al=>units.filter(u=>al.includes(nrm(u.name))).forEach(u=>add(byName[u[key]],u.name)));
+ units.forEach(u=>add(byName[u[key]],u.name+' (öncelik dışı)',1));
+ R.filter(x=>kindOf(x.o_class)==k).forEach(x=>add(x,'yerleşmemiş',1));
+ return out;
+}
+async function otAuto(){
+ const w=Number($('ow').value)||0,o=Number($('oo').value)||0;
+ if(w+o<1)return alert('Kaç işçi ve kaç operatör lazım olduğunu yaz.');
+ const day=ymd(new Date()),sh=shiftNow();
+ const [{data:pl},{data:R,error}]=await Promise.all([sb.rpc('muh_plan_get',{p_day:day,p_shift:sh}),sb.rpc('muh_roster',{p_day:day,p_shift:sh})]);
+ if(error)return err(error);
+ const units=(pl&&pl.units)||[];
+ if(!units.length)return alert('Önce 🧩 Otomatik vardiya dağıtımı ile bu vardiyanın dağılımını yap, sonra otomatik mesai ayarla.');
+ const W=otPick('w',w,units,R||[]),O=otPick('o',o,units,R||[]),all=[...W,...O];
+ const miss=(w-W.length>0?(w-W.length)+' işçi ':'')+(o-O.length>0?(o-O.length)+' operatör ':'');
+ $('otres').innerHTML=`<p class=m>${VR[sh-1]} vardiyasından seçilenler. Çalışma yerine göre öncelik: 37, 36, Ünite, 4-A, Piyasa, Gemi. İstemediğinin tikini kaldırabilirsin.</p>${all.map(p=>`<label class=li><span>${esc(p.name)} <span class=m>· ${p.k=='w'?'işçi':'operatör'} · ${esc(p.area)}</span></span><input type=checkbox class=oa value="${p.id}" checked style="width:auto"></label>`).join('')||'<p class=m>Seçilecek kimse bulunamadı.</p>'}${miss?`<p style="color:#f5a524">Eksik kaldı: ${miss}(vardiyada yeterli kişi yok).</p>`:''}${all.length?'<button class=p onclick="otAutoSend()">✅ Seçilenlere mesai çağrısı gönder</button>':''}`;
+}
+async function otAutoSend(){
+ const ids=[...document.querySelectorAll('.oa')].filter(c=>c.checked).map(c=>c.value);
+ if(!ids.length)return alert('En az bir kişi seçili olmalı.');
+ if(!confirm(ids.length+' kişiye mesai çağrısı gönderilsin mi?'))return;
+ const {error}=await sb.rpc('muh_ot_create_auto',{p_ids:ids});if(error)return err(error);
+ alert('Mesai çağrısı gönderildi.');draw();
 }
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
