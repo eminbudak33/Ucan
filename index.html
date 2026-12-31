@@ -234,6 +234,8 @@ const eff=(u,d=new Date())=>{const m=u.shift_mode||'rot';
  if(m=='sabah')return 2;if(m=='gece')return 1;if(m=='hs')return dOff(u,d)?0:2;
  if(m=='62'){const c=c62(u,d);return c?(c.pos>=6?0:SEQ[(SEQ.indexOf(+u.shift)+c.b)%3]):null;}
  if(!u.shift||u.shift==1||!u.shift_from)return u.shift||null;const w=Math.round((mon(d)-mon(u.shift_from))/6048e5);return w%2?5-u.shift:u.shift;};
+const GK=['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
+const effRaw=(u,d=new Date())=>{const m=u.shift_mode||'rot';if(m=='hs')return 2;if(m=='62'){const c=c62(u,d);return c?SEQ[(SEQ.indexOf(+u.shift)+c.b)%3]:null;}return eff(u,d);};
 const offText=u=>u.shift_mode=='hs'?'Cumartesi-Pazar':u.shift_mode=='62'?'Döngüye göre (6/2)':(u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi');
 const shiftText=(u,e,n)=>{const m=u.shift_mode||'rot';if(m=='62'&&!u.cycle_start)return '6/2 · başlangıç girilmemiş';return `${e?(m=='hs'?'08:00 - 17:00':VR[e-1]):(m=='62'||m=='hs'?'Bugün tatil':'atanmadı')} <small>(${MODES[m]}${m=='rot'&&e>1&&n!=e?'; haftaya '+VR[n-1]:''})</small>`;};
 const KT={prim:'Prim',mesai:'Mesai',avans:'Avans',kesinti:'Kesinti',tatil:'Resmi tatil'},SG={prim:1,mesai:1,tatil:1,avans:-1,kesinti:-1},SC={bekliyor:'#f5b942',onaylandı:'#3ecf8e',reddedildi:'#ef4444'};
@@ -248,9 +250,14 @@ async function profile(){
  let pl=[],sm='';
  if(self&&M){
   pl=(await sb.from('muh_leaves').select('*,muh_profiles(full_name,leave_days)').eq('status','bekliyor').order('created_at')).data||[];
-  const all=(await sb.from('muh_profiles').select('class,shift,shift_from,weekly_off,shift_mode,cycle_start')).data||[];
-  const c=(sh,k)=>all.filter(x=>eff(x)==sh&&(!k||kindOf(x.class)==(k=='işçi'?'w':'o'))).length;
-  sm=`<div class=card><b>Vardiya dağılımı (bu hafta)</b><table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class=m><td></td><td>İşçi</td><td>Operatör</td><td>Toplam</td></tr>${[[1,VR[0]],[2,VR[1]],[3,VR[2]],[null,'Atanmadı']].map(([i,v])=>`<tr><td style="padding:6px 0">${v}</td><td>${c(i,'işçi')}</td><td>${c(i,'operatör')}</td><td>${c(i)}</td></tr>`).join('')}</table><p class=m>Hafta tatili: ${GUN.map((g,i)=>g.slice(0,3)+' '+all.filter(x=>x.weekly_off==i+1).length).join(' · ')}</p></div>`;
+  const all=(await sb.from('muh_profiles').select('id,class,shift,shift_from,weekly_off,shift_mode,cycle_start')).data||[],t=new Date(),td=ymd(t);
+  const [{data:ab0},{data:lv0}]=await Promise.all([sb.from('muh_absences').select('user_id').eq('day',td),sb.from('muh_leaves').select('user_id').eq('status','onaylandı').lte('start_date',td).gte('end_date',td)]);
+  const ai=new Set((ab0||[]).map(x=>x.user_id)),li=new Set((lv0||[]).map(x=>x.user_id)),off=x=>dOff(x,t)||ai.has(x.id)||li.has(x.id);
+  const c=(sh,k)=>all.filter(x=>effRaw(x,t)==sh&&(!k||kindOf(x.class)==(k=='işçi'?'w':'o'))).length;
+  const no=(sh,k)=>all.filter(x=>effRaw(x,t)==sh&&kindOf(x.class)==k&&off(x)).length,ng=(sh,k)=>all.filter(x=>effRaw(x,t)==sh&&kindOf(x.class)==k).length-no(sh,k);
+  const SH=[[1,VR[0]],[2,VR[1]],[3,VR[2]]];
+  sm=`<div class=card><b>Vardiya dağılımı (bu hafta)</b><table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class=m><td></td><td>İşçi</td><td>Operatör</td><td>Toplam</td></tr>${[...SH,[null,'Atanmadı']].map(([i,v])=>`<tr><td style="padding:6px 0">${v}</td><td>${c(i,'işçi')}</td><td>${c(i,'operatör')}</td><td>${c(i)}</td></tr>`).join('')}</table><p class=m>Hafta tatili: ${GK.map((g,i)=>g+' '+all.filter(x=>x.weekly_off==i+1).length).join(' · ')}</p></div>
+  <div class=card><b>Bugün: ${GUN[(t.getDay()+6)%7]} ${dt(td)}</b><p class=m>Tatilde sayılanlar: hafta tatili, 6/2 tatili, onaylı yıllık izin, bugün gelmedi ya da raporlu girilenler.</p><table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class=m><td></td><td colspan=2>Tatilde</td><td colspan=2>Gelecek</td></tr><tr class=m><td></td><td>İşçi</td><td>Opr.</td><td>İşçi</td><td>Opr.</td></tr>${SH.map(([i,v])=>`<tr><td style="padding:6px 0">${v}</td><td>${no(i,'w')}</td><td>${no(i,'o')}</td><td><b>${ng(i,'w')}</b></td><td><b>${ng(i,'o')}</b></td></tr>`).join('')}</table></div>`;
  }
  const e=eff(u),n=eff(u,new Date(Date.now()+6048e5));
  const wcard=wn&&wn.length?`<div class=card style="border-color:#b45309;background:#2a1d0a"><b style="color:#f5a524;font-size:18px">⚠️ Uyarı cezaları (${wn.length})</b>${wn.map(x=>`<div class=nt><div>${esc(x.body)}</div><div class=m>${dt(x.created_at)}</div></div>`).join('')}</div>`:'';
