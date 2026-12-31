@@ -225,11 +225,13 @@ async function draw(){
 const mon=d=>{d=new Date(d);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d;};
 const ymd=d=>d.toLocaleDateString('sv');
 const SEQ=[2,3,1],d0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x;};
-const MODES={rot:'Haftalık rotasyon','sabah':'Sabit sabahçı (08-16)','62':'6/2 vardiyası',hs:'Hafta sonu tatilli (08-17)'};
+const MODES={rot:'Haftalık rotasyon','sabah':'Sabit sabahçı (08-16)',gece:'Sabit gece (00-08)','62':'6/2 vardiyası',hs:'Haftasonu tatil (08-17)'};
+const VOPTS=[['','Atanmadı'],['v1','00.00 - 08.00'],['v2','08.00 - 16.00'],['v3','16.00 - 00.00'],['sabah','Sabit sabahçı (08.00 - 16.00)'],['gece','Sabit gece (00.00 - 08.00)'],['hs','Haftasonu tatil (08.00 - 17.00)'],['62','6/2 (6 gün çalış, 2 gün tatil)']];
+const vkey=(u,e)=>{const m=u.shift_mode||'rot';return m=='rot'?(e?'v'+e:''):m;};
 function c62(u,d){if(!u.cycle_start||!u.shift)return null;const k=Math.round((d0(d)-d0(u.cycle_start))/864e5),m=((k%24)+24)%24;return {b:Math.floor(m/8),pos:m%8};}
 const dOff=(u,d)=>{const m=u.shift_mode||'rot',w=(d.getDay()+6)%7+1;if(m=='hs')return w>=6;if(m=='62'){const c=c62(u,d);return !!c&&c.pos>=6;}return !!u.weekly_off&&w==u.weekly_off;};
 const eff=(u,d=new Date())=>{const m=u.shift_mode||'rot';
- if(m=='sabah')return 2;if(m=='hs')return dOff(u,d)?0:2;
+ if(m=='sabah')return 2;if(m=='gece')return 1;if(m=='hs')return dOff(u,d)?0:2;
  if(m=='62'){const c=c62(u,d);return c?(c.pos>=6?0:SEQ[(SEQ.indexOf(+u.shift)+c.b)%3]):null;}
  if(!u.shift||u.shift==1||!u.shift_from)return u.shift||null;const w=Math.round((mon(d)-mon(u.shift_from))/6048e5);return w%2?5-u.shift:u.shift;};
 const offText=u=>u.shift_mode=='hs'?'Cumartesi-Pazar':u.shift_mode=='62'?'Döngüye göre (6/2)':(u.weekly_off?GUN[u.weekly_off-1]:'belirlenmedi');
@@ -256,9 +258,9 @@ async function profile(){
  const rcard=rp.length?`<div class=card style="border-color:#b91c1c;background:#2a1216"><b style="color:#ff6b6b;font-size:18px">🚨 Tutanaklar (${rp.length})</b>${rp.map(x=>`<div class=nt><div>${esc(x.body)}</div><div class=m>${esc(x.author_name)} · ${dt(x.created_at)}</div>${boss?`<button class=d onclick="delRep(${x.id})">Kaldır</button>`:''}</div>`).join('')}</div>`:'';
  const adm=C?`<button onclick="ed('salary','Yeni maaş (₺)')">Maaş düzenle</button><button onclick="ed('leave_days','Kalan yıllık izin (gün)')">Yıllık izin düzenle</button><button onclick="$('ph').click()">Fotoğraf ekle</button><input type=file id=ph accept="image/*" hidden onchange="photo(this,'${u.id}')"><button onclick="upd({verified:${!u.verified}})">${u.verified?'Mavi tiki kaldır':'Mavi tik ekle'}</button>
  <div class=m style="margin-top:10px">Hafta tatili</div><select onchange="upd({weekly_off:this.value?+this.value:null},this.value?'Hafta tatilin '+GUN[this.value-1]+' olarak değiştirildi.':null)"><option value="">Seçilmedi</option>${GUN.map((g,i)=>`<option value=${i+1} ${u.weekly_off==i+1?'selected':''}>${g}</option>`).join('')}</select>
- <div class=m style="margin-top:10px">Vardiya düzeni</div><select onchange="upd({shift_mode:this.value},'Vardiya düzenin değişti: '+MODES[this.value]+'.')">${Object.entries(MODES).map(([k,v])=>`<option value=${k} ${(u.shift_mode||'rot')==k?'selected':''}>${v}</option>`).join('')}</select>
- ${(u.shift_mode||'rot')=='rot'||(u.shift_mode=='62')?`<div class=m style="margin-top:10px">${u.shift_mode=='62'?'İlk 6 günlük bloğun vardiyası':'Vardiya (bu hafta)'}</div><select onchange="setShift(this.value)"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${((u.shift_mode=='62'?u.shift:e)==i+1)?'selected':''}>${v}</option>`).join('')}</select>`:''}
- ${u.shift_mode=='62'?`<div class=m style="margin-top:10px">6/2 başlangıç günü (ilk çalışma günü)</div><input type=date value="${u.cycle_start||''}" onchange="upd({cycle_start:this.value||null})">`:''}
+ <div class=m style="margin-top:10px">Vardiya</div><select onchange="setVardiya(this.value)">${VOPTS.map(([k,v])=>`<option value="${k}" ${vkey(u,e)==k?'selected':''}>${v}</option>`).join('')}</select>
+ ${u.shift_mode=='62'?`<div class=m style="margin-top:10px">İlk 6 günlük bloğun vardiyası</div><select onchange="setShift(this.value)"><option value="">Atanmadı</option>${VR.map((v,i)=>`<option value=${i+1} ${u.shift==i+1?'selected':''}>${v}</option>`).join('')}</select><div class=m style="margin-top:10px">6/2 başlangıç günü (ilk çalışma günü)</div><input type=date value="${u.cycle_start||''}" onchange="upd({cycle_start:this.value||null})"><p class=m>6 gün çalışır, 2 gün tatil yapar. Tatil günleri her döngüde kendiliğinden bir sonrakine kayar, vardiya da her 8 günde bir değişir.</p>`:''}
+ ${(u.shift_mode||'rot')=='rot'&&u.shift>1?'<p class=m>08.00-16.00 ve 16.00-00.00 vardiyaları her pazartesi kendiliğinden yer değiştirir.</p>':''}
  <div class=m style="margin-top:10px">Doğum tarihi</div><input type=date value="${u.birth_date||''}" onchange="setBirth(this.value)">
  ${A?`<div class=m style="margin-top:10px">Sınıf düzenle</div><select onchange="upd({class:this.value})">${CL.map(c=>`<option ${c==u.class?'selected':''}>${c}</option>`).join('')}</select>
  <div class=m style="margin-top:10px">İşe giriş tarihi</div><input type=date value="${u.hire_date||''}" onchange="upd({hire_date:this.value||null})">
@@ -605,6 +607,15 @@ async function addMes(){
 }
 async function delRep(id){if(!confirm('Tutanak kaldırılsın mı?'))return;const {error}=await sb.rpc('muh_del_report',{p_id:id});if(error)return err(error);draw();}
 async function upd(o,msg){const {error}=await sb.from('muh_profiles').update(o).eq('id',U.id);if(error)return err(error);if(msg)await sb.from('muh_notifs').insert({user_id:U.id,body:msg});if(U.id==me.id)Object.assign(me,o);draw();}
+async function setVardiya(k){
+ const lab=(VOPTS.find(x=>x[0]==k)||['',''])[1],ms='Vardiyan değişti: '+lab+'.';
+ if(k==='')return upd({shift_mode:'rot',shift:null},'Vardiyan kaldırıldı.');
+ if(/^v[123]$/.test(k))return upd({shift_mode:'rot',shift:+k[1],shift_from:ymd(mon(new Date()))},ms);
+ if(k=='sabah')return upd({shift_mode:'sabah',shift:2},ms);
+ if(k=='gece')return upd({shift_mode:'gece',shift:1},ms);
+ if(k=='hs')return upd({shift_mode:'hs',shift:2},ms);
+ return upd({shift_mode:'62',shift:U.shift||2,cycle_start:U.cycle_start||ymd(new Date())},ms);
+}
 async function setShift(v){v=v?+v:null;await upd({shift:v,shift_from:ymd(mon(new Date()))},v!=eff(U)?'Vardiyan değişti. Bu hafta: '+(v?VR[v-1]:'atanmadı')+'.':null);}
 async function addPay(sal){
  const n=Number($('pa').value),k=$('pk').value,day=$('pm').value=='m'?$('pd').value:ymd(new Date());
