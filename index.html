@@ -292,10 +292,10 @@ function kidem(hd,bd){
  return `<p class=m>Kıdemin: ${Math.max(y,0)} yıl · Sonraki izin hakkı: ${nx.toLocaleDateString('tr-TR')} (+${g} gün${yas})</p>`;
 }
 async function izin(){
- const ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(15)).data||[];
+ const ml=(await sb.from('muh_leaves').select('*').eq('user_id',me.id).eq('hidden',false).order('created_at',{ascending:false}).limit(15)).data||[];
  const {data:u}=await sb.from('muh_profiles').select('leave_days,hire_date,birth_date').eq('id',me.id).single();
  $('app').innerHTML=`<div class=card><b>🏖️ İzin talep et</b><p class=m>Kalan yıllık izin: ${u.leave_days} gün</p>${kidem(u.hire_date,u.birth_date)}<div class=m>Başlangıç</div><input type=date id=lf><div class=m>Bitiş</div><input type=date id=lt><button class=p onclick="reqLeave()">Talep gönder</button></div>
- <div class=card><b>Taleplerim</b>${ml.map(x=>`<div class=li><span>${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</span><b style="color:${SC[x.status]}">${esc(x.status)}</b></div>`).join('')||'<p class=m>Henüz talep yok.</p>'}</div>`;
+ <div class=card><div class=row style="justify-content:space-between"><b>Taleplerim</b>${ml.some(x=>x.status!='bekliyor')?'<button class=d onclick="leaveClear()">🧹 Geçmişi temizle</button>':''}</div>${ml.map(x=>`<div class=li><span>${dt(x.start_date)} - ${dt(x.end_date)} (${x.days} gün)</span><b style="color:${SC[x.status]}">${esc(x.status)}</b></div>`).join('')||'<p class=m>Henüz talep yok.</p>'}</div>`;
 }
 async function bordroTab(){$('app').innerHTML=await bordro(me.id);}
 async function bordro(uid){
@@ -601,6 +601,21 @@ async function otAutoSend(){
  const {error}=await sb.rpc('muh_ot_create_auto',{p_ids:ids});if(error)return err(error);
  alert('Mesai çağrısı gönderildi.');draw();
 }
+const RST=[['pay','Mesai, resmi tatil, prim, avans kayıtları'],['absence','Gelmediği ve raporlu günler'],['leave','İzin talepleri'],['warn','Uyarı cezaları'],['report','Tutanaklar'],['daily','İş sonu raporları ve vardiya dağıtımları'],['ot','Mesai çağrıları'],['gmsg','Grup sohbeti mesajları ve dosyaları'],['docs','Bordro PDF\'leri'],['notif','Herkesin bildirimleri'],['log','Değişiklik geçmişi']];
+const resetCard=rc=>`<div class=card style="border-color:#b91c1c"><b style="color:#ff6b6b">🧹 Kullanım öncesi temizlik</b><p class=m>Seçtiğin kayıtları <b>bütün hesaplar için</b> siler, geri alınamaz. Hesaplar, maaş, sınıf, vardiya, izin bakiyesi, işe giriş tarihi ve fotoğraflar silinmez.</p>${RST.map(([k,t])=>`<label class=li><span>${t} <span class=m>(${(rc&&rc[k])||0})</span></span><input type=checkbox class=rz value="${k}" checked style="width:auto"></label>`).join('')}<button class=d onclick="resetRun()">Seçilenleri sil</button></div>`;
+async function resetRun(){
+ const parts=[...document.querySelectorAll('.rz:checked')].map(c=>c.value);
+ if(!parts.length)return alert('Silinecek bir şey seçmedin.');
+ if((prompt('Bu işlem geri alınamaz. Devam etmek için SIFIRLA yaz.')||'').trim().toLocaleUpperCase('tr-TR')!=='SIFIRLA')return alert('Vazgeçildi, hiçbir şey silinmedi.');
+ try{
+  if(parts.includes('gmsg')){const {data}=await sb.from('muh_gmsg').select('img').not('img','is',null),ps=(data||[]).map(x=>x.img);if(ps.length){const r=await sb.storage.from('chat').remove(ps);if(r.error)throw r.error;}}
+  if(parts.includes('docs')){const {data}=await sb.from('muh_docs').select('path'),ps=(data||[]).map(x=>x.path);if(ps.length){const r=await sb.storage.from('payslips').remove(ps);if(r.error)throw r.error;}}
+ }catch(e){return err(e);}
+ const {error}=await sb.rpc('muh_reset',{p_parts:parts});if(error)return err(error);
+ alert('Seçilen kayıtlar temizlendi.');draw();
+}
+async function logClear(){if(!confirm('Değişiklik geçmişinin tamamı silinsin mi? Geri alınamaz.'))return;const {error}=await sb.rpc('muh_log_clear');if(error)return err(error);draw();}
+async function leaveClear(){if(!confirm('Sonuçlanmış taleplerin listeden kaldırılsın mı? (İzin kayıtların silinmez, hesapların etkilenmez.)'))return;const {error}=await sb.rpc('muh_leave_hide');if(error)return err(error);draw();}
 const dsel=p=>`<select id=${p}m onchange="$('${p}d').style.display=this.value=='t'?'none':'block'"><option value=t>Bugün gelmedi (güncel)</option><option value=g>Tarih seç: gelmedi</option><option value=r>Tarih seç: raporlu</option></select><input type=date id=${p}d style="display:none">`;
 async function tutanak(){
  const [{data:pp},{data:rp},{data:oa}]=await Promise.all([sb.rpc('muh_list_people'),sb.from('muh_reports').select('*').order('created_at',{ascending:false}).limit(50),sb.rpc('muh_ot_active')]);
@@ -709,13 +724,14 @@ async function newpw(){const p=prompt('Yeni şifre');if(!p)return;const {error}=
 async function pwSelf(){const p=prompt('Yeni şifren');if(!p)return;const {error}=await sb.rpc('muh_change_own_password',{p_pw:p});error?err(error):alert('Şifre değişti.');}
 
 async function people(){
+ const rc=me.is_founder?((await sb.rpc('muh_reset_counts')).data||{}):null;
  const [{data,error},{data:lg}]=await Promise.all([sb.from('muh_profiles').select('id,full_name,username,class,verified').order('full_name'),sb.from('muh_log').select('*').order('created_at',{ascending:false}).limit(40)]);
  if(error)throw error;
  $('app').innerHTML=`${(me.is_admin||me.class=='yönetici')?`<div class=card><b>Üye ekle</b><input id=nu placeholder="Kullanıcı adı" autocapitalize=off><input id=nn placeholder="Ad soyad"><select id=nc>${CL.map(c=>`<option>${c}</option>`).join('')}</select><div class=m>İşe giriş tarihi (geçmiş tarih seçilebilir)</div><input type=date id=nh value="${ymd(new Date())}"><input id=np placeholder="Şifre"><button class=p onclick="addMember()">Üye ekle</button></div>
  <div class=card><b>📥 Toplu üye ekle</b><p class=m>Her satıra bir ad soyad. Kullanıcı adı ad+soyad olur (örn. eminbudak). Sayfa açık kalmalı, ekran kapanmasın.</p><div class=m>İşçiler</div><textarea id=bw rows=5></textarea><div class=m>Operatörler</div><textarea id=bo rows=5></textarea><div class=m>Ortak şifre</div><input id=bp value="33"><div class=m>İşe giriş tarihi (hepsi için, geçmiş tarih seçilebilir)</div><input type=date id=bh value="${ymd(new Date())}"><button class=p onclick="bulkAdd()">İçe aktar</button><pre id=bl class=m style="white-space:pre-wrap;max-height:240px;overflow:auto"></pre></div>`:''}
  <div class=card><b>Duyuru gönder</b><textarea id=an rows=3 maxlength=500 placeholder="Bütün çalışanlara"></textarea><button class=p onclick="announce()">Gönder</button></div>
  <input id=q placeholder="Ara" oninput="flt()"><div class=card id=ls>${data.map(u=>`<div class=li data-s="${esc((u.full_name+u.username).toLowerCase())}" onclick="go('p','${u.id}')"><span>${esc(u.full_name)}${tick(u.verified)}</span><span class=m>${esc(u.class)}</span></div>`).join('')}</div>
- ${me.is_admin?`<div class=card><b>Değişiklik geçmişi</b><p class=m>Vardiya kodu: 1=00-08, 2=08-16, 3=16-00. Hafta tatili: 1=Pazartesi ... 7=Pazar.</p>${(lg||[]).map(x=>`<div class=nt><div>${esc(x.actor_name)} → ${esc(x.target_name)}: ${esc(x.action)}</div><div class=m>${new Date(x.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Kayıt yok.</p>'}</div>`:''}`;
+ ${me.is_admin?`<div class=card><div class=row style="justify-content:space-between"><b>Değişiklik geçmişi</b>${me.is_founder?'<button class=d onclick="logClear()">🧹 Temizle</button>':''}</div><p class=m>Vardiya kodu: 1=00-08, 2=08-16, 3=16-00. Hafta tatili: 1=Pazartesi ... 7=Pazar.</p>${(lg||[]).map(x=>`<div class=nt><div>${esc(x.actor_name)} → ${esc(x.target_name)}: ${esc(x.action)}</div><div class=m>${new Date(x.created_at).toLocaleString('tr-TR')}</div></div>`).join('')||'<p class=m>Kayıt yok.</p>'}</div>`:''}${me.is_founder?resetCard(rc):''}`;
 }
 function flt(){const q=$('q').value.toLowerCase();document.querySelectorAll('#ls .li').forEach(e=>e.style.display=e.dataset.s.includes(q)?'':'none');}
 const uname=s=>s.replace(/İ/g,'i').toLowerCase().replace(/[çğıöşü]/g,c=>({'ç':'c','ğ':'g','ı':'i','ö':'o','ş':'s','ü':'u'}[c])).replace(/[^a-z0-9._-]/g,'');
